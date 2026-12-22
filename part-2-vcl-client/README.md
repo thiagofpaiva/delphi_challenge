@@ -1,0 +1,435 @@
+# Part 2 — Cliente Delphi VCL (F02, F03 e F04)
+
+Aplicação desktop Delphi VCL em `part-2-vcl-client` para as features **F02 —
+View and add tasks**, **F03 — Change status and remove tasks** e **F04 — View
+task statistics** do [`docs/PROJECT_PRD.md`](../docs/PROJECT_PRD.md), consumindo
+exclusivamente a API `/api/v1` documentada em
+[`part-1-delphi-service-sql/docs/API_CONTRACT.md`](../part-1-delphi-service-sql/docs/API_CONTRACT.md).
+
+Escopo entregue:
+
+**F02 — visualizar e adicionar tarefas**
+- Lista de tarefas como superfície de entrada, exibindo **identidade (`id`),
+  título, prioridade e status** (`AC-F02-001`), com atualização manual (botão
+  `Atualizar` / `F5`).
+- Estados de **carregando**, **lista vazia**, **lista preenchida** e **serviço
+  indisponível** com mensagem explicativa e ação de **tentar novamente**
+  (`AC-F02-001`, `J03`).
+- Formulário de **nova tarefa** (`Nova tarefa` / `Ctrl+N`) com validação de
+  título e prioridade, preservação dos valores digitados em erros de validação
+  ou de serviço, possibilidade de correção/retry e retorno à lista atualizada
+  somente após confirmação do serviço (`AC-F02-002`, `J01`).
+- Nova tarefa é sempre criada como `PENDING` (status definido pelo serviço e
+  exibido como "Pendente").
+
+**F03 — alterar status e remover tarefas**
+- Ações sobre a tarefa **selecionada** na lista: `Concluir tarefa`
+  (`PENDING -> COMPLETED`), `Reabrir tarefa` (`COMPLETED -> PENDING`) e
+  `Excluir tarefa` (também acessível pela tecla `Delete`), com estados
+  habilitados conforme a seleção/status (`AC-F03-001`, `AC-F03-002`).
+- Exclusão pede **confirmação** antes de chamar o serviço; cancelar não chama a
+  API.
+- A **identidade selecionada e a ação solicitada são preservadas** durante a
+  operação, inclusive no retry após falha (mesmo que a seleção mude); a seleção
+  também é restaurada por identidade após um refresh quando a tarefa continua
+  existindo (`IAC-J02-001`).
+- Após sucesso confirmado, a lista é **recarregada do serviço** e a barra de
+  status informa a tarefa/ação (ex.: `Tarefa #3 concluída.`).
+- Falhas não são apresentadas como sucesso: a lista anterior permanece visível
+  com um banner de erro recuperável contendo **Tentar novamente** (mantém a
+  tarefa/ação originais) e **Atualizar lista**. Tarefa inexistente (`404`) é
+  explicada como removida/inexistente e oferece `Atualizar lista`
+  (`AC-F03-002`, `IAC-J02-003`).
+- Se a mutação for confirmada mas o refresh subsequente falhar, o estado de
+  erro diferencia "ação concluída" de falha ao atualizar a lista.
+
+**F04 — visualizar estatísticas das tarefas**
+- Botão `Ver estatísticas` na lista (habilitado nos estados com lista pronta ou
+  vazia; desabilitado enquanto carrega/atualiza ou quando o serviço está
+  indisponível) abre a view modal de estatísticas a partir da lista.
+- A view solicita **dados atuais ao serviço** a cada abertura e a cada retry
+  (`GET /api/v1/statistics`), sem recalcular nem persistir métricas no cliente.
+- Exibe os três valores do contrato (`AC-F04-001`, `AC-F04-002`):
+  - **Total de tarefas** (`totalTasks`);
+  - **Prioridade média das tarefas pendentes** (`averagePendingPriority`):
+    número formatado quando disponível ou texto explícito
+    **"Indisponível (não há tarefas pendentes)"** quando o serviço retorna
+    `null` (nunca `0`);
+  - **Concluídas nos últimos 7 dias** (`recentlyCompletedLast7Days`).
+- Estados de **carregando**, **dados** e **erro de serviço** com
+  `Tentar novamente`; `Voltar` (e `Esc`) retorna à lista preservando o estado
+  atual e a possibilidade de continuar gerenciando tarefas. Fechar durante o
+  carregamento é seguro (o callback atrasado é descartado pelo token de vida).
+
+**Transversal**
+- Operações de rede assíncronas fora da thread da UI, bloqueio de envio/refresh
+  duplicado e proteção de ciclo de vida para callbacks atrasados.
+- Configuração da conexão via variáveis de ambiente, sem segredos no
+  repositório, com HTTPS obrigatório fora de loopback e chave de API opcional.
+- Nenhuma persistência local de tarefas/estatísticas: o cliente apenas consulta
+  o serviço.
+
+O grupo compartilhado e o handoff da **F05** ficam na raiz do repositório:
+[`TaskManager.groupproj`](../TaskManager.groupproj) e
+[`README.md`](../README.md). A Parte 1 não foi editada por esta entrega.
+
+## 1. Estrutura do projeto
+
+```text
+part-2-vcl-client/
+├── src/
+│   ├── Domain/TaskManager.Client.Types.pas
+│   ├── Application/
+│   │   ├── TaskManager.Client.Ports.pas
+│   │   ├── TaskManager.Client.Validation.pas
+│   │   ├── TaskManager.Client.Views.pas
+│   │   ├── TaskManager.Client.StatisticsDisplay.pas
+│   │   ├── TaskManager.Client.ErrorMessages.pas
+│   │   ├── TaskManager.Client.TaskListPresenter.pas
+│   │   ├── TaskManager.Client.TaskEntryPresenter.pas
+│   │   └── TaskManager.Client.TaskStatisticsPresenter.pas
+│   ├── Infrastructure/
+│   │   ├── TaskManager.Client.Config.pas
+│   │   ├── TaskManager.Client.HttpTransport.pas
+│   │   ├── TaskManager.Client.TaskApiClient.pas
+│   │   └── TaskManager.Client.AsyncExecutor.pas
+│   ├── UI/
+│   │   ├── TaskManager.Client.MainForm.pas / .dfm
+│   │   ├── TaskManager.Client.TaskEntryForm.pas / .dfm
+│   │   └── TaskManager.Client.TaskStatisticsForm.pas / .dfm
+│   ├── TaskManager.Client.dpr
+│   └── TaskManager.Client.dproj
+├── tests/
+│   ├── TaskManager.Client.Tests.dpr / .dproj
+│   ├── TaskManager.Client.Tests.Support.pas
+│   ├── TaskManager.Client.Tests.Validation.pas
+│   ├── TaskManager.Client.Tests.Config.pas
+│   ├── TaskManager.Client.Tests.Api.pas
+│   ├── TaskManager.Client.Tests.Presenters.pas
+│   ├── TaskManager.Client.Tests.Statistics.pas
+│   ├── TaskManager.Client.Tests.Async.pas
+│   ├── TaskManager.Client.UiSmoke.dpr / .dproj
+│   ├── TaskManager.Client.IntegrationTests.dpr / .dproj
+│   ├── TaskManager.Client.Tests.Integration.pas
+│   └── e2e/verify-f02.ps1
+├── docs/CONFIGURATION_AND_SECURITY.md
+├── .gitignore
+└── README.md
+```
+
+## 2. Pré-requisitos e build
+
+- Delphi instalado neste ambiente: compilador **Embarcadero Delphi 31.0**
+  (instalação RAD Studio/BDS 18.0), VCL, DUnitX, `System.Net.HttpClient`
+  (WinHTTP nativo do Windows).
+- Nenhuma biblioteca de terceiros é usada. O cliente não depende de DLLs
+  OpenSSL; HTTPS é tratado pelo WinHTTP/Schannel do Windows.
+- Para o E2E/integração: `sqlcmd`, SQL Server acessível (autenticação integrada
+  do Windows por padrão) e o executável da Parte 1 já compilado.
+- O grupo compartilhado está na raiz (`..\TaskManager.groupproj`) e referencia
+  este projeto; os projetos também compilam isoladamente.
+
+Build verificado neste ambiente (Win32 Debug e Release):
+
+```powershell
+$env:BDS = 'C:\Program Files (x86)\Embarcadero\Studio\18.0'
+$msbuild = 'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe'
+
+# Cliente
+& $msbuild src\TaskManager.Client.dproj /t:Build /p:Config=Debug /p:Platform=Win32
+& $msbuild src\TaskManager.Client.dproj /t:Build /p:Config=Release /p:Platform=Win32
+
+# Testes unitários/contrato
+& $msbuild tests\TaskManager.Client.Tests.dproj /t:Build /p:Config=Debug /p:Platform=Win32
+
+# Smoke de UI (VCL em processo)
+& $msbuild tests\TaskManager.Client.UiSmoke.dproj /t:Build /p:Config=Debug /p:Platform=Win32
+
+# Testes de integração reais (cliente -> serviço)
+& $msbuild tests\TaskManager.Client.IntegrationTests.dproj /t:Build /p:Config=Debug /p:Platform=Win32
+```
+
+Artefatos gerados (ignorados pelo `.gitignore`):
+
+- `build\Win32\Debug\bin\TaskManager.Client.exe`
+- `build\Win32\Release\bin\TaskManager.Client.exe`
+- `build\Win32\Debug\tests\bin\TaskManager.Client.Tests.exe`
+- `build\Win32\Debug\ui-smoke\bin\TaskManager.Client.UiSmoke.exe`
+- `build\Win32\Debug\integration\bin\TaskManager.Client.IntegrationTests.exe`
+
+### Executar o cliente
+
+1. Inicie o serviço da Parte 1 (ex.: banco de teste
+   `delphi_challenge_test`, porta padrão `8080`).
+2. Configure o ambiente e execute o cliente:
+
+```powershell
+$env:TASK_CLIENT_BASE_URL = 'http://127.0.0.1:8080/api/v1'
+# Opcional, somente se o serviço tiver TASK_API_KEY:
+# $env:TASK_CLIENT_API_KEY = '<valor-fornecido-pelo-ambiente>'
+.\build\Win32\Debug\bin\TaskManager.Client.exe
+```
+
+A lista é carregada ao abrir. Use `Atualizar` (`F5`) para recarregar e
+`Nova tarefa` (`Ctrl+N`) para abrir o formulário de criação. `Enter` salva no
+formulário e `Esc` cancela. O título deve ter de 1 a 200 caracteres após remover
+espaços externos e não pode conter caracteres de controle; a prioridade é um
+inteiro de `0` a `2147483647`.
+
+Para a F03, selecione uma linha da lista:
+
+- `Concluir tarefa` fica habilitado para tarefas `PENDING`;
+- `Reabrir tarefa` fica habilitado para tarefas `COMPLETED`;
+- `Excluir tarefa` (ou tecla `Delete`) fica habilitado para qualquer tarefa
+  selecionada e pede confirmação;
+- em falha, o banner de feedback oferece `Tentar novamente` (quando aplicável)
+  e `Atualizar lista`.
+
+Para a F04, use `Ver estatísticas` na barra de ações da lista. A view modal
+consulta o serviço ao abrir, mostra os três agregados e `Voltar`/`Esc` retorna
+à lista; em indisponibilidade, `Tentar novamente` busca dados atuais novamente.
+
+Configuração, política de TLS e manuseio de segredos:
+[`docs/CONFIGURATION_AND_SECURITY.md`](docs/CONFIGURATION_AND_SECURITY.md).
+
+## 3. Arquitetura (MVP + portas/adaptadores)
+
+- **Domain (`TaskManager.Client.Types`)**: DTOs `TTaskItem` e
+  `TTaskStatistics`, status do contrato (`PENDING`/`COMPLETED`) e mensagens de
+  erro de validação. Independente de VCL, WinHTTP e JSON.
+- **Application/Ports**: `ITaskApi` (`ListTasks`, `CreateTask`,
+  `ChangeTaskStatus`, `DeleteTask`, `GetStatistics`), `IAsyncExecutor`,
+  `ILifetimeToken` e exceções tipadas (`ETaskApiException`,
+  `ETaskApiValidationException`, `ETaskApiTransportException`,
+  `ETaskApiProtocolException`).
+- **Presenters**: `TTaskListPresenter`, `TTaskEntryPresenter` e
+  `TTaskStatisticsPresenter` coordenam estado, validação, operações
+  assíncronas, prevenção de duplicidade, retry e ações F03/F04. Não conhecem
+  VCL, URLs, JSON nem WinHTTP; são testados com views/API/executor falsos.
+  - `TTaskListPresenter` guarda o snapshot `FLastTasks` retornado pelo serviço
+    para validar a identidade selecionada, preserva `TaskId/NewStatus` em
+    `FFailedAction` para retry explícito e usa `ILifetimeToken` para descartar
+    conclusões atrasadas.
+  - `TTaskStatisticsPresenter` busca `GetStatistics` a cada abertura/retry,
+    formata o resultado via `TaskManager.Client.StatisticsDisplay` (média
+    `null` -> texto indisponível explícito) e descarta conclusões atrasadas.
+- **Views**: contratos abstratos não-owning (`TTaskListView`, `TTaskEntryView`,
+  `TTaskStatisticsView`). `TTaskListView` expõe seleção por identidade
+  (`SelectedTaskId`/`SelectTask`), banner de erro/ação
+  (`ShowActionError`/`ClearActionError`) e confirmação de exclusão
+  (`ConfirmTaskDeletion`). As forms VCL usam pequenos adaptadores; a form nunca
+  é dona do presenter com contagem de referência de interface. No `OnDestroy` a
+  form chama `Deactivate` (invalida o token de ciclo de vida) antes de liberar
+  presenter e adaptador.
+- **Infrastructure**:
+  - `Config`: leitura/validação de `TASK_CLIENT_*`, `DescribeSafe` sem segredo.
+  - `HttpTransport`: `IHttpTransport`/`THttpTransport` com `THTTPClient`
+    nativo (WinHTTP), um cliente por requisição, timeouts, sem redirecionamento
+    nem cookies, `Content-Type: application/json; charset=utf-8` em corpos e
+    `X-API-Key` opcional. Métodos HTTP: `GET`, `POST`, `PATCH`, `DELETE`.
+  - `TaskApiClient`: serialização/desserialização estrita do contrato `/api/v1`
+    (`GET /tasks`, `POST /tasks`, `PATCH /tasks/{id}/status`,
+    `DELETE /tasks/{id}`, `GET /statistics`), validação de resposta (inclui id/
+    status retornados em `PATCH` e tipos de `totalTasks`/`averagePendingPriority`
+    número ou `null`/`recentlyCompletedLast7Days`) e mapeamento dos erros
+    documentados para exceções e mensagens seguras.
+  - `AsyncExecutor`: executa trabalho em thread anônima e sempre enfileira a
+    conclusão na thread principal (`TThread.Queue`).
+- **UI**:
+  - `MainForm`: cabeçalho com URL segura e modo de chave, botões
+    `Atualizar (F5)` e `Nova tarefa (Ctrl+N)`, barra de ações F03/F04
+    (`Concluir tarefa`, `Reabrir tarefa`, `Excluir tarefa`,
+    `Ver estatísticas`), banner de feedback de ação com `Tentar novamente`/
+    `Atualizar lista`, `TListView` em modo relatório (ID, Título, Prioridade,
+    Status), painel de estado vazio/erro/carregando com ação contextual, barra
+    de status. Estado ocupado desabilita ações conflitantes.
+  - `TaskEntryForm`: modal com `Título`, `Prioridade`, dica de regras, status
+    inicial "Pendente (definido pelo serviço)", erros por campo e erro geral,
+    `Salvar`/`Cancelar` (Default/Cancel), indicador "Salvando...". Bloqueia
+    fechamento/cancelamento durante o salvamento e preserva os textos em erro.
+  - `TaskStatisticsForm`: modal somente leitura com `Total de tarefas`,
+    `Prioridade média das tarefas pendentes` (número ou
+    `Indisponível (não há tarefas pendentes)`) e
+    `Concluídas nos últimos 7 dias`, estados carregando/erro+retry, `Voltar`.
+    Não altera a lista nem persiste dados locais.
+  - Após `mrOk` da entrada, a lista principal é recarregada do serviço; se a
+    criação foi confirmada mas a atualização da lista falhar, o estado de erro
+    diferencia "tarefa criada" de falha de refresh.
+  - Exclusão usa `MessageDlg` de confirmação; `MainForm.Initialize` aceita um
+    callback opcional de confirmação (usado pelo smoke de UI) e o padrão é a
+    caixa modal.
+
+### Grupo de projetos e handoff (F05)
+
+- O grupo [`TaskManager.groupproj`](../TaskManager.groupproj) na raiz referencia
+  `part-1-delphi-service-sql\src\TaskManager.Service.dproj` e
+  `part-2-vcl-client\src\TaskManager.Client.dproj`, ambos com saídas em `build\`
+  próprios.
+- Pré-requisitos, estrutura de dados, configuração segura e passos de execução
+  consolidados estão no [`README.md`](../README.md) da raiz; os projetos de teste
+  continuam fora do grupo de aplicação.
+
+## 4. Testes e evidências executadas
+
+Ambiente: Windows, Delphi 31.0 (RAD Studio/BDS 18.0), Win32, SQL Server local
+`localhost`, banco isolado `delphi_challenge_test`, serviço Parte 1 em porta
+dedicada `18083`.
+
+### 4.1 Testes unitários/contrato (DUnitX, sem rede/banco)
+
+Comando:
+
+```powershell
+.\build\Win32\Debug\tests\bin\TaskManager.Client.Tests.exe
+```
+
+Cobertura: validação de entrada, configuração (`TASK_CLIENT_*`, TLS/loopback,
+`DescribeSafe`), cliente HTTP/JSON (serialização UTF-8/escapes, interpretação
+estrita de tarefas/estatísticas, `PATCH` de status com verificação de id/status
+retornados, `DELETE`, `GET /statistics` com média número/`null`, códigos de
+erro/detalhes de validação, protocolo inválido, falha de transporte),
+presenters F02 (lista, vazio, erro/retry, refresh duplicado, descarte de
+conclusão atrasada, criação validada/sucesso/falha com preservação/retry,
+validação do serviço por campo, cancelar, duplicidade), F03 (concluir/reabrir,
+confirmação/cancelamento de exclusão, refresh por identidade/seleção
+preservada, falha de ação sem falso sucesso, retry mantendo identidade/ação após
+mudança de seleção, `404` com refresh, falha de refresh após ação confirmada,
+falha inesperada genérica, desativação durante ação), F04 (formatação de
+número/`null` indisponível, carregamento assíncrono, retry com dados atuais,
+duplicidade, fechamento durante carregamento, falha de executor/erro genérico)
+e executor assíncrono.
+
+Resultado verificado: **95 testes encontrados, 95 passaram, 0 falharam,
+0 erros, 0 vazamentos**.
+
+### 4.2 Smoke de UI VCL em processo
+
+Comando:
+
+```powershell
+.\build\Win32\Debug\ui-smoke\bin\TaskManager.Client.UiSmoke.exe
+```
+
+Carrega as forms/DFM reais e verifica com duplos síncronos:
+
+- F02: estado vazio, listagem com ID/título/prioridade/status
+  (`Pendente`/`Concluída`), estado de serviço indisponível + `Tentar novamente`,
+  validação do formulário com preservação de entrada, erro de serviço com retry
+  até sucesso, cancelar, retornos modais `mrOk`/`mrCancel`.
+- F03: habilitação contextual de `Concluir`/`Reabrir`/`Excluir`, conclusão e
+  reabertura com refresh e seleção preservada, falha de ação com banner sem
+  sucesso falso, retry mantendo identidade/ação originais após mudança de
+  seleção, `404` sem retry cego e com `Atualizar lista`, exclusão confirmada,
+  exclusão cancelada sem chamar a API, layout do banner de feedback.
+- F04: botão `Ver estatísticas` habilitado/desabilitado conforme estado da
+  lista, abertura modal a partir da lista com busca de dados atuais e retorno
+  preservando a lista, exibição dos três valores, média numérica e média nula
+  como `Indisponível (não há tarefas pendentes)`, erro de serviço com
+  `Tentar novamente` buscando dados atuais e `Voltar` disponível.
+
+Resultado verificado: **15 cenários passaram** (`UI smoke passed`).
+
+Além disso, o executável real `TaskManager.Client.exe` foi iniciado contra o
+serviço real em porta isolada: janela `Tarefas` criada, processo responsivo e
+encerramento limpo com código `0`. A inspeção visual/interativa manual não foi
+executada porque o recurso Computer Use estava desligado no ambiente; o smoke
+em processo cobre o comportamento dos controles/DFM, mas não substitui uma
+revisão visual humana.
+
+### 4.3 Integração real cliente → serviço → SQL Server (E2E)
+
+Pré-requisito: serviço Parte 1 compilado (com F04 disponível para os testes
+reais de estatísticas) e banco de teste. O script recusa executar contra
+`delphi_challenge`, usa somente `delphi_challenge_test` (ou outro banco de teste
+informado), tronca `dbo.Tasks` apenas nesse banco e sobe um processo próprio do
+serviço em porta dedicada.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\e2e\verify-f02.ps1
+```
+
+Cobertura real (cliente `THttpTransport` + `TTaskApiClient` contra o serviço
+F01 real + SQL Server):
+
+- F02: lista vazia, criação/lista, trim/Unicode, validação do serviço, falha de
+  transporte e persistência SQL; restart do serviço e leitura persistida por
+  novo processo.
+- F03: ciclo `PENDING -> COMPLETED -> PENDING` no mesmo id com timestamps e
+  listagem atualizada (AC-F03-001), exclusão removendo da lista e `404
+  NOT_FOUND` em exclusão/alteração repetida (AC-F03-002/IAC-J02-003), falha de
+  transporte para ações sem sucesso falso.
+- F04: o script detecta automaticamente `GET /api/v1/statistics` (HTTP 200) e
+  executa os testes reais; se o endpoint ainda retornar `404`, os testes reais
+  F04 são ignorados naquela execução (o cliente F04 fica coberto pelos testes
+  unitários/UI smoke). Quando disponível, valida em banco vazio:
+  `totalTasks=0`, média indisponível (`null`, nunca zero) e
+  `recentlyCompletedLast7Days=0`; cria pendente prioridade 8 -> total 1/média
+  8/recentes 0; conclui -> média indisponível/recentes 1; reabre -> média 8/
+  recentes 0; conclui novamente -> recentes 1; exclui -> 0/indisponível/0.
+  Também compara `totalTasks`, média pendente e recentes calculados a partir da
+  listagem real do serviço após mutações e testa falha de transporte.
+- Modo com `TASK_API_KEY` efêmera repetindo os fluxos autenticados.
+- Resultado verificado no ambiente (backend F04 já disponível durante a
+  execução): **E2E PASS**, com **29 execuções de teste de integração
+  aprovadas** (`1` lista vazia + `1` estatísticas em banco vazio + `11`
+  open-auth F02/F03/F04 + `5` após restart + `11` keyed-auth F02/F03/F04),
+  persistência SQL confirmada, chave efêmera ausente do log do serviço e banco
+  de teste limpo ao final (0 tarefas).
+
+Observação: o E2E foi executado contra o executável atual da Parte 1
+(implementação F04 em paralelo) sem editar o backend; usa o contrato público
+documentado. **Nota de coordenação:** o backend F04 ainda estava em edição
+paralela durante essa execução, portanto o resultado real de estatísticas é
+**provisório** e deve ser revalidado em janela integrada quando backend e
+cliente estiverem liberados. Não executar testes destrutivos em
+`delphi_challenge_test` sem coordenação prévia da janela com o backend/tester.
+Se o transporte/backend mudar posteriormente, basta reexecutar o script.
+
+## 5. Rastreabilidade dos critérios e jornadas
+
+| Critério/Jornada | Implementação | Evidência executada |
+| --- | --- | --- |
+| **AC-F02-001** — lista exibe todas as tarefas com identidade, título, prioridade e status; estado vazio. | `MainForm` (`TListView` com colunas ID, Título, Prioridade, Status) + `TTaskListPresenter` / `ShowEmpty` + `TaskApiClient.ListTasks`. | Unitários de presenter, testes de API, UI smoke (vazio/tarefas), integração real e E2E. |
+| **AC-F02-002** — entrada válida cria tarefa `PENDING` com título e prioridade; entrada inválida identifica o problema e permite correção. | `TaskEntryForm` + `TTaskEntryPresenter` + `Validation` + `TaskApiClient.CreateTask`. | Unitários de validação/presenter, UI smoke, integração real e E2E com persistência SQL. |
+| **AC-F03-001** — tarefa listada muda para o estado pendente/concluído solicitado. | `MainForm` ações `Concluir tarefa`/`Reabrir tarefa` + `TTaskListPresenter.ChangeSelectedTaskStatus` + `TaskApiClient.ChangeTaskStatus` (`PATCH /tasks/{id}/status`, confere id/status retornados) + refresh. | Unitários de API/presenter (ciclo, id/status preservados, seleção restaurada), UI smoke (concluir/reabrir + status na lista), integração real e E2E (ciclo no mesmo id). |
+| **AC-F03-002** — remoção da tarefa listada deixa de exibi-la; falha é reportada e permite retry/refresh. | `Excluir tarefa`/`Delete` com confirmação + `TTaskListPresenter.DeleteSelectedTask` + `TaskApiClient.DeleteTask` (`DELETE /tasks/{id}`) + banner de erro/retry/refresh. | Unitários de API/presenter (204, confirmação/cancelamento, falha sem sucesso falso, retry com identidade preservada, `404` + refresh), UI smoke (exclusão confirmada/cancelada, falha/retry, `404`), integração real e E2E (exclusão + `404`). |
+| **AC-F04-001** — com tarefas persistidas de status/prioridades/tempos conhecidos, estatísticas retornam total, média das pendentes e contagem de concluídas nos últimos 7 dias. | `TaskStatisticsForm` + `TTaskStatisticsPresenter` + `TaskApiClient.GetStatistics` (`GET /statistics`) exibindo os valores prontos do serviço; nenhum cálculo local. | Testes unitários de API/presenter/display, UI smoke (abertura/valores/retorno), integração real F04 (banco vazio, criar/concluir/reabrir/concluir/excluir e comparação com listagem) e E2E. |
+| **AC-F04-002** — sem tarefas pendentes, média exibida explicitamente como indisponível; contagem sem tarefas qualificadas é zero. | `TaskApiClient` representa `averagePendingPriority: null` como ausência de média; `StatisticsDisplay` usa `Indisponível (não há tarefas pendentes)` e mantém zero para contagens. | Unitários de API/display/presenter (null vs zero real), UI smoke (texto indisponível e zeros), integração real F04 (concluir todas -> média indisponível; banco vazio -> total 0/recentes 0). |
+| **IAC-J02-001** — múltiplas tarefas listadas; alterar/remover uma afeta a identidade selecionada e a lista atualizada mostra o resultado. | Captura de `SelectedTaskId`, snapshot `FLastTasks`, retry com `FFailedAction`, seleção restaurada por id após refresh. | Unitários de presenter (inclui retry após mudar seleção), UI smoke (seleção/identidade/lista atualizada) e integração/E2E. |
+| **IAC-J02-003** — tarefa sumiu ou serviço falha: operador vê erro e pode retornar/atualizar ou tentar novamente; estatísticas com erro permitem retry/retorno. | Banner `ShowActionError` com `Tentar novamente`/`Atualizar lista`; `404` sem retry cego; view de estatísticas com estado de erro + `Tentar novamente` + `Voltar`. | Unitários (`404`, falha de transporte, retry/refresh, erro/retry de estatísticas), UI smoke (`404`/banner/refresh, erro/retry/voltar estatísticas), integração real (`404`, serviço ausente) e E2E. |
+| **J01/J03 (F02)** — criar/retornar à lista; abrir/atualizar após reinício; indisponível com retry; sem dados locais. | Fluxo modal + refresh do serviço; estado de erro + retry; sem persistência local. | Unitários de presenter/API, UI smoke, integração/E2E após restart e ausência de dados locais. |
+| **Configuração segura sem segredos** | `TaskManager.Client.Config` + `docs/CONFIGURATION_AND_SECURITY.md`; HTTPS fora de loopback; chave só via ambiente. | Testes de config/`DescribeSafe`, E2E com chave efêmera sem vazamento em log/mensagem, teste de `401` para chave errada/ausente. |
+
+## 6. Limitações e escopo
+
+- **F05** está implementada na raiz (`TaskManager.groupproj` e `README.md`);
+  este documento mantém o detalhamento específico do cliente.
+- **TLS real não exercitado contra endpoint HTTPS:** o cliente usa a validação
+  nativa do WinHTTP e recusa `http://` remoto; o ambiente de teste não possuía
+  proxy/certificado TLS configurado para um teste positivo/negativo real de
+  certificado. Isso deve ser validado quando houver um endpoint HTTPS no
+  ambiente/handoff.
+- **Inspeção visual/DPI:** não foi possível usar Computer Use (desligado) para
+  screenshot/interação manual; o smoke VCL em processo validou DFM, controles,
+  estados, seleção, confirmação (via callback injetado), view de estatísticas e
+  fluxos; o executável real abriu a janela `Tarefas` de forma responsiva. A
+  caixa modal nativa de confirmação de exclusão (`MessageDlg`) não foi
+  automatizada visualmente.
+- **Win64:** build e testes foram executados em Win32 (plataforma alvo do
+  projeto); Win64 não foi compilado/executado nesta etapa.
+- **Idioma:** interface em português (pt-BR); mensagens detalhadas de validação
+  retornadas pelo serviço em casos raros de divergência permanecem no texto do
+  contrato (inglês), enquanto os erros conhecidos de transporte/HTTP são
+  traduzidos para mensagens claras.
+- **Sem cache/offline:** uma falha de atualização de lista limpa a lista e mostra
+  o estado de erro; uma falha de ação mantém a última lista visível com banner
+  explícito de erro e nunca altera a lista localmente como se tivesse sucesso;
+  estatísticas são sempre solicitadas ao serviço ao abrir/retry.
+
+## 7. Handoff / status
+
+- Backend (`part-1-delphi-service-sql`) não foi modificado por esta entrega.
+- Nenhum commit/push realizado.
+- Arquivos prontos para revisão e testes do Delphi Tester; usar banco dedicado
+  (`delphi_challenge_test` ou o banco de testes acordado) e porta isolada para
+  não conflitar com `delphi_challenge`/porta padrão.

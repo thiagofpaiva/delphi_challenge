@@ -1,0 +1,48 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{C3F2A050-6D4E-4F99-AE03-7A3C8D9E0F05}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="part-1-delphi-service-sql\src\TaskManager.Service.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="part-2-vcl-client\src\TaskManager.Client.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="TaskManager_Service">
+        <MSBuild Projects="part-1-delphi-service-sql\src\TaskManager.Service.dproj"/>
+    </Target>
+    <Target Name="TaskManager_Service:Clean">
+        <MSBuild Projects="part-1-delphi-service-sql\src\TaskManager.Service.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="TaskManager_Service:Make">
+        <MSBuild Projects="part-1-delphi-service-sql\src\TaskManager.Service.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="TaskManager_Client">
+        <MSBuild Projects="part-2-vcl-client\src\TaskManager.Client.dproj"/>
+    </Target>
+    <Target Name="TaskManager_Client:Clean">
+        <MSBuild Projects="part-2-vcl-client\src\TaskManager.Client.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="TaskManager_Client:Make">
+        <MSBuild Projects="part-2-vcl-client\src\TaskManager.Client.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="TaskManager_Service;TaskManager_Client"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="TaskManager_Service:Clean;TaskManager_Client:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="TaskManager_Service:Make;TaskManager_Client:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>

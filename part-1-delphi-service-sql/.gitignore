@@ -1,0 +1,18 @@
+# Build and IDE artifacts
+build/
+*.dcu
+*.exe
+*.res
+*.map
+*.drc
+*.dproj.local
+*.identcache
+*.stat
+*.~*
+__history/
+__recovery/
+
+# Logs and local secrets
+*.log
+.env
+.env.*
