@@ -17,6 +17,10 @@ __recovery/
 *.res
 *.map
 *.drc
+*.bpl
+*.dcp
+*.bpi
+*.lib
 
 # Logs and local environment files (never commit secrets)
 *.log

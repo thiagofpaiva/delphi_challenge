@@ -57,17 +57,13 @@ object TaskEntryForm: TTaskEntryForm
       Font.Style = []
       ParentFont = False
     end
-    object btnClose: TFlatButton
-      Left = 622
+    object btnClose: TButton
+      Left = 578
       Top = 20
-      Width = 34
+      Width = 78
       Height = 34
       Anchors = [akTop, akRight]
-      Caption = ''
-      AccessibleName = 'Fechar'
-      ButtonStyle = fbsGhost
-      ButtonIcon = ikClose
-      Color = clWhite
+      Caption = 'Fechar'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 3350551
       Font.Height = -12
@@ -105,7 +101,7 @@ object TaskEntryForm: TTaskEntryForm
       Font.Style = [fsBold]
       ParentFont = False
     end
-    object pnlTitleInput: TInputPanel
+    object pnlTitleInput: TPanel
       Left = 32
       Top = 32
       Width = 616
@@ -113,11 +109,9 @@ object TaskEntryForm: TTaskEntryForm
       Anchors = [akLeft, akTop, akRight]
       BevelOuter = bvNone
       Color = clWhite
-      CardColor = clWhite
-      CardBorderColor = 14800331
-      CornerRadius = 8
       TabOrder = 0
-      object edtTitle: TUiEdit
+      BorderStyle = bsSingle
+      object edtTitle: TEdit
         Left = 14
         Top = 10
         Width = 588
@@ -132,7 +126,6 @@ object TaskEntryForm: TTaskEntryForm
         Font.Style = []
         ParentFont = False
         TabOrder = 0
-        AccessibleName = 'T'#237'tulo'
         TextHint = 'Informe o t'#237'tulo da tarefa'
         OnChange = edtTitleChange
         OnEnter = edtTitleEnter
@@ -153,7 +146,7 @@ object TaskEntryForm: TTaskEntryForm
       Font.Style = []
       ParentFont = False
     end
-    object lblTitleError: TUiText
+    object lblTitleError: TStaticText
       Transparent = False
       Color = clWhite
       Left = 34
@@ -184,18 +177,16 @@ object TaskEntryForm: TTaskEntryForm
       Font.Style = [fsBold]
       ParentFont = False
     end
-    object pnlPriorityInput: TInputPanel
+    object pnlPriorityInput: TPanel
       Left = 32
       Top = 164
       Width = 220
       Height = 44
       BevelOuter = bvNone
       Color = clWhite
-      CardColor = clWhite
-      CardBorderColor = 14800331
-      CornerRadius = 8
       TabOrder = 1
-      object edtPriority: TUiEdit
+      BorderStyle = bsSingle
+      object edtPriority: TEdit
         Left = 14
         Top = 10
         Width = 192
@@ -209,7 +200,6 @@ object TaskEntryForm: TTaskEntryForm
         Font.Style = []
         ParentFont = False
         TabOrder = 0
-        AccessibleName = 'Prioridade'
         TextHint = 'Ex.: 3'
         OnChange = edtPriorityChange
         OnEnter = edtPriorityEnter
@@ -230,7 +220,7 @@ object TaskEntryForm: TTaskEntryForm
       Font.Style = []
       ParentFont = False
     end
-    object lblPriorityError: TUiText
+    object lblPriorityError: TStaticText
       Transparent = False
       Color = clWhite
       Left = 34
@@ -247,17 +237,15 @@ object TaskEntryForm: TTaskEntryForm
       ParentFont = False
       Visible = False
     end
-    object pnlStatusInfo: TRoundedPanel
+    object pnlStatusInfo: TPanel
       Left = 32
       Top = 254
       Width = 616
       Height = 46
       BevelOuter = bvNone
-      Color = clWhite
-      CardColor = 16579320
-      CardBorderColor = 15788258
-      CornerRadius = 8
+      Color = 16579320
       TabOrder = 2
+      BorderStyle = bsSingle
       object lblStatusCaption: TLabel
         Transparent = True
         Left = 16
@@ -287,7 +275,7 @@ object TaskEntryForm: TTaskEntryForm
         ParentFont = False
       end
     end
-    object lblGeneralError: TUiText
+    object lblGeneralError: TStaticText
       Transparent = False
       Color = clWhite
       Left = 32
@@ -326,7 +314,7 @@ object TaskEntryForm: TTaskEntryForm
       ParentBackground = False
       TabOrder = 0
     end
-    object lblSaving: TUiText
+    object lblSaving: TStaticText
       Transparent = False
       Color = clWhite
       Left = 32
@@ -341,15 +329,13 @@ object TaskEntryForm: TTaskEntryForm
       Font.Style = []
       ParentFont = False
     end
-    object btnCancel: TFlatButton
+    object btnCancel: TButton
       Left = 374
       Top = 22
       Width = 112
       Height = 38
       Anchors = [akTop, akRight]
       Caption = 'Cancelar'
-      ButtonStyle = fbsSecondary
-      Color = clWhite
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 3350551
       Font.Height = -12
@@ -359,18 +345,15 @@ object TaskEntryForm: TTaskEntryForm
       TabOrder = 1
       OnClick = btnCancelClick
     end
-    object btnSave: TFlatButton
+    object btnSave: TButton
       Left = 496
       Top = 22
       Width = 152
       Height = 38
       Anchors = [akTop, akRight]
       Caption = 'Salvar tarefa'
-      ButtonStyle = fbsPrimary
-      ButtonIcon = ikCheck
-      Color = clWhite
       Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWhite
+      Font.Color = 3350551
       Font.Height = -12
       Font.Name = 'Segoe UI'
       Font.Style = []

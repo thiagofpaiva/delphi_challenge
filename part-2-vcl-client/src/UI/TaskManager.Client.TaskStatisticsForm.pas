@@ -21,6 +21,7 @@ uses
   Vcl.Forms,
   Vcl.ExtCtrls,
   Vcl.StdCtrls,
+  Vcl.ImgList,
   TaskManager.Client.Types,
   TaskManager.Client.Ports,
   TaskManager.Client.StatisticsDisplay,
@@ -47,31 +48,31 @@ type
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblSubtitle: TLabel;
-    btnModalClose: TFlatButton;
+    btnModalClose: TButton;
     pnlBody: TPanel;
     pnlStats: TPanel;
-    cardTotalStats: TRoundedPanel;
-    iconTotalStats: TIconBox;
+    cardTotalStats: TPanel;
+    iconTotalStats: TImage;
     lblTotalCaption: TLabel;
-    lblTotalValue: TUiText;
-    cardAverageStats: TRoundedPanel;
-    iconAverageStats: TIconBox;
+    lblTotalValue: TStaticText;
+    cardAverageStats: TPanel;
+    iconAverageStats: TImage;
     lblAverageCaption: TLabel;
-    lblAverageValue: TUiText;
-    cardRecentStats: TRoundedPanel;
-    iconRecentStats: TIconBox;
+    lblAverageValue: TStaticText;
+    cardRecentStats: TPanel;
+    iconRecentStats: TImage;
     lblRecentCaption: TLabel;
-    lblRecentValue: TUiText;
+    lblRecentValue: TStaticText;
     lblFootnote: TLabel;
     pnlState: TPanel;
     pnlStateBox: TPanel;
-    iconStateStats: TIconBox;
-    lblStateTitle: TUiText;
-    lblStateMessage: TUiText;
-    btnStateAction: TFlatButton;
+    iconStateStats: TImage;
+    lblStateTitle: TStaticText;
+    lblStateMessage: TStaticText;
+    btnStateAction: TButton;
     pnlButtons: TPanel;
     pnlDivider: TPanel;
-    btnClose: TFlatButton;
+    btnClose: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
@@ -88,6 +89,7 @@ type
     FExecutor: IAsyncExecutor;
     FInitialized: Boolean;
     FBusy: Boolean;
+    FButtonImages: TImageList;
     procedure ApplyLoading;
     procedure ApplyStatistics(const ADisplay: TStatisticsDisplay);
     procedure ApplyError(const AMessage: string);
@@ -146,6 +148,19 @@ begin
   FExecutor := nil;
   FInitialized := False;
   FBusy := False;
+  FButtonImages := TImageList.Create(Self);
+  UiInitIconImageList(FButtonImages, 16, UI_COLOR_TEXT);
+  btnModalClose.Font.Color := UI_COLOR_TEXT;
+  btnClose.Font.Color := UI_COLOR_TEXT;
+  btnStateAction.Font.Style := [fsBold];
+  btnStateAction.Font.Color := UI_COLOR_TEXT;
+  btnStateAction.Images := FButtonImages;
+  btnStateAction.ImageIndex := UiIconImageIndex(ikRefresh);
+  UiSetIconImage(iconTotalStats, ikTotal, UI_COLOR_PRIMARY, clNone, 4);
+  UiSetIconImage(iconAverageStats, ikAverage, UI_COLOR_AMBER, clNone, 4);
+  UiSetIconImage(iconRecentStats, ikRecent, UI_COLOR_GREEN, clNone, 4);
+  UiSetIconImage(iconStateStats, ikTotal, UI_COLOR_PRIMARY,
+    UI_COLOR_PRIMARY_SOFT, 16);
 end;
 
 procedure TTaskStatisticsForm.Initialize(const ATaskApi: ITaskApi;
@@ -231,9 +246,8 @@ begin
   pnlState.Visible := True;
   lblStateTitle.Caption := 'Carregando estatísticas...';
   lblStateMessage.Caption := 'Aguarde a resposta do serviço.';
-  iconStateStats.IconKind := ikTotal;
-  iconStateStats.IconColor := UI_COLOR_PRIMARY;
-  iconStateStats.BoxColor := UI_COLOR_PRIMARY_SOFT;
+  UiSetIconImage(iconStateStats, ikTotal, UI_COLOR_PRIMARY,
+    UI_COLOR_PRIMARY_SOFT, 16);
   btnStateAction.Visible := False;
   btnStateAction.Enabled := False;
 end;
@@ -260,10 +274,9 @@ begin
   lblStateTitle.Caption := 'Não foi possível carregar as estatísticas';
   lblStateMessage.Caption := 'Não foi possível obter as estatísticas. ' +
     AMessage;
-  iconStateStats.IconKind := ikError;
-  iconStateStats.IconColor := UI_COLOR_RED;
-  iconStateStats.BoxColor := UI_COLOR_RED_BG;
+  UiSetIconImage(iconStateStats, ikError, UI_COLOR_RED, UI_COLOR_RED_BG, 16);
   btnStateAction.Caption := 'Tentar novamente';
+  btnStateAction.ImageIndex := UiIconImageIndex(ikRefresh);
   btnStateAction.Visible := True;
   btnStateAction.Enabled := not FBusy;
 end;

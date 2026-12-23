@@ -14,6 +14,7 @@ object ConfirmForm: TTaskConfirmForm
   KeyPreview = True
   Position = poMainFormCenter
   OnKeyDown = FormKeyDown
+  OnCreate = FormCreate
   OnPaint = FormPaint
   OnShow = FormShow
   object pnlHeader: TPanel
@@ -26,7 +27,7 @@ object ConfirmForm: TTaskConfirmForm
     Color = clWhite
     ParentBackground = False
     TabOrder = 0
-    object lblTitle: TUiText
+    object lblTitle: TStaticText
       Transparent = False
       Color = clWhite
       Left = 28
@@ -63,15 +64,13 @@ object ConfirmForm: TTaskConfirmForm
       ParentBackground = False
       TabOrder = 0
     end
-    object btnCancel: TFlatButton
+    object btnCancel: TButton
       Left = 188
       Top = 17
       Width = 120
       Height = 38
       Anchors = [akTop, akRight]
       Caption = 'Cancelar'
-      ButtonStyle = fbsSecondary
-      Color = clWhite
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 3350551
       Font.Height = -12
@@ -81,16 +80,13 @@ object ConfirmForm: TTaskConfirmForm
       TabOrder = 0
       OnClick = btnCancelClick
     end
-    object btnConfirm: TFlatButton
+    object btnConfirm: TButton
       Left = 320
       Top = 17
       Width = 172
       Height = 38
       Anchors = [akTop, akRight]
       Caption = 'Excluir tarefa'
-      ButtonStyle = fbsDanger
-      ButtonIcon = ikTrash
-      Color = clWhite
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 3350551
       Font.Height = -12
@@ -111,7 +107,7 @@ object ConfirmForm: TTaskConfirmForm
     Color = clWhite
     ParentBackground = False
     TabOrder = 1
-    object lblMessage: TUiText
+    object lblMessage: TStaticText
       Transparent = False
       Color = clWhite
       Left = 28

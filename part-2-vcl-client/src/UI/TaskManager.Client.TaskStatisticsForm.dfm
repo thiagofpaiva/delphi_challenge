@@ -56,17 +56,13 @@ object StatisticsForm: TTaskStatisticsForm
       Font.Style = []
       ParentFont = False
     end
-    object btnModalClose: TFlatButton
-      Left = 622
+    object btnModalClose: TButton
+      Left = 578
       Top = 20
-      Width = 34
+      Width = 78
       Height = 34
       Anchors = [akTop, akRight]
-      Caption = ''
-      AccessibleName = 'Fechar'
-      ButtonStyle = fbsGhost
-      ButtonIcon = ikClose
-      Color = clWhite
+      Caption = 'Fechar'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 3350551
       Font.Height = -12
@@ -101,26 +97,23 @@ object StatisticsForm: TTaskStatisticsForm
       ParentBackground = False
       TabOrder = 0
       Visible = False
-      object cardTotalStats: TRoundedPanel
+      object cardTotalStats: TPanel
         Left = 32
         Top = 24
         Width = 196
         Height = 170
         BevelOuter = bvNone
         Color = clWhite
-        CardColor = clWhite
-        CardBorderColor = 15788258
-        CornerRadius = 12
         TabOrder = 0
-        object iconTotalStats: TIconBox
+        BorderStyle = bsSingle
+        object iconTotalStats: TImage
+          AutoSize = False
+          Stretch = True
+          Transparent = True
           Left = 16
           Top = 16
           Width = 26
           Height = 24
-          Color = clWhite
-          IconKind = ikTotal
-          IconColor = 15025743
-          CornerRadius = 4
         end
         object lblTotalCaption: TLabel
           Transparent = True
@@ -138,7 +131,7 @@ object StatisticsForm: TTaskStatisticsForm
           ParentFont = False
           WordWrap = True
         end
-        object lblTotalValue: TUiText
+        object lblTotalValue: TStaticText
           Transparent = False
           Color = clWhite
           Left = 16
@@ -155,26 +148,23 @@ object StatisticsForm: TTaskStatisticsForm
           ParentFont = False
         end
       end
-      object cardAverageStats: TRoundedPanel
+      object cardAverageStats: TPanel
         Left = 242
         Top = 24
         Width = 196
         Height = 170
         BevelOuter = bvNone
         Color = clWhite
-        CardColor = clWhite
-        CardBorderColor = 15788258
-        CornerRadius = 12
         TabOrder = 1
-        object iconAverageStats: TIconBox
+        BorderStyle = bsSingle
+        object iconAverageStats: TImage
+          AutoSize = False
+          Stretch = True
+          Transparent = True
           Left = 16
           Top = 16
           Width = 26
           Height = 24
-          Color = clWhite
-          IconKind = ikAverage
-          IconColor = 423897
-          CornerRadius = 4
         end
         object lblAverageCaption: TLabel
           Transparent = True
@@ -192,7 +182,7 @@ object StatisticsForm: TTaskStatisticsForm
           ParentFont = False
           WordWrap = True
         end
-        object lblAverageValue: TUiText
+        object lblAverageValue: TStaticText
           Transparent = False
           Color = clWhite
           Left = 16
@@ -209,26 +199,23 @@ object StatisticsForm: TTaskStatisticsForm
           ParentFont = False
         end
       end
-      object cardRecentStats: TRoundedPanel
+      object cardRecentStats: TPanel
         Left = 452
         Top = 24
         Width = 196
         Height = 170
         BevelOuter = bvNone
         Color = clWhite
-        CardColor = clWhite
-        CardBorderColor = 15788258
-        CornerRadius = 12
         TabOrder = 2
-        object iconRecentStats: TIconBox
+        BorderStyle = bsSingle
+        object iconRecentStats: TImage
+          AutoSize = False
+          Stretch = True
+          Transparent = True
           Left = 16
           Top = 16
           Width = 26
           Height = 24
-          Color = clWhite
-          IconKind = ikRecent
-          IconColor = 4891414
-          CornerRadius = 4
         end
         object lblRecentCaption: TLabel
           Transparent = True
@@ -246,7 +233,7 @@ object StatisticsForm: TTaskStatisticsForm
           ParentFont = False
           WordWrap = True
         end
-        object lblRecentValue: TUiText
+        object lblRecentValue: TStaticText
           Transparent = False
           Color = clWhite
           Left = 16
@@ -301,18 +288,16 @@ object StatisticsForm: TTaskStatisticsForm
         Color = clWhite
         ParentBackground = False
         TabOrder = 0
-        object iconStateStats: TIconBox
+        object iconStateStats: TImage
+          AutoSize = False
+          Stretch = True
+          Transparent = True
           Left = 228
           Top = 0
           Width = 64
           Height = 64
-          Color = clWhite
-          IconKind = ikTotal
-          IconColor = 15025743
-          BoxColor = 16773870
-          CornerRadius = 16
         end
-        object lblStateTitle: TUiText
+        object lblStateTitle: TStaticText
           Transparent = False
           Color = clWhite
           Left = 0
@@ -329,7 +314,7 @@ object StatisticsForm: TTaskStatisticsForm
           Font.Style = [fsBold]
           ParentFont = False
         end
-        object lblStateMessage: TUiText
+        object lblStateMessage: TStaticText
           Transparent = False
           Color = clWhite
           Left = 20
@@ -346,17 +331,14 @@ object StatisticsForm: TTaskStatisticsForm
           Font.Style = []
           ParentFont = False
         end
-        object btnStateAction: TFlatButton
+        object btnStateAction: TButton
           Left = 170
           Top = 190
           Width = 180
           Height = 36
           Caption = 'Tentar novamente'
-          ButtonStyle = fbsPrimary
-          ButtonIcon = ikRefresh
-          Color = clWhite
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 3350551
           Font.Height = -12
           Font.Name = 'Segoe UI'
           Font.Style = []
@@ -389,15 +371,13 @@ object StatisticsForm: TTaskStatisticsForm
       ParentBackground = False
       TabOrder = 0
     end
-    object btnClose: TFlatButton
+    object btnClose: TButton
       Left = 538
       Top = 22
       Width = 110
       Height = 38
       Anchors = [akTop, akRight]
       Caption = 'Voltar'
-      ButtonStyle = fbsSecondary
-      Color = clWhite
       Font.Charset = DEFAULT_CHARSET
       Font.Color = 3350551
       Font.Height = -12

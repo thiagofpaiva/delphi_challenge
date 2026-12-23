@@ -17,7 +17,9 @@ uses
   System.UITypes,
   Vcl.Graphics,
   Vcl.Controls,
+  Vcl.ComCtrls,
   Vcl.ExtCtrls,
+  Vcl.ImgList,
   Vcl.StdCtrls;
 
 const
@@ -263,6 +265,28 @@ procedure DrawUiIcon(ACanvas: TCanvas; const ARect: TRect;
   const AKind: TUiIconKind; const AColor: TColor;
   const ALineWidth: Integer = 2);
 
+/// <summary>Renders a UI icon (and optional rounded background box) into a
+/// native TImage, keeping the same vector artwork in designer-safe forms.</summary>
+procedure UiSetIconImage(const AImage: TImage; const AKind: TUiIconKind;
+  const AIconColor, ABoxColor: TColor;
+  const ACornerRadius: Integer = 10);
+
+/// <summary>Populates a native TImageList with all UI icons in enum order,
+/// so native TButton controls can show the same glyphs via ImageIndex.</summary>
+procedure UiInitIconImageList(const AImages: TImageList;
+  const AIconSize: Integer; const AColor: TColor);
+
+function UiIconImageIndex(const AKind: TUiIconKind): Integer;
+
+/// <summary>Attaches an explicit MSAA accessible name to a native TEdit and
+/// returns an attachment token that must be freed with the form.</summary>
+function UiAttachEditAccessibility(AEdit: TCustomEdit;
+  const AName: string; const ADescription: string = ''): TObject;
+
+/// <summary>Attaches MSAA name/value tracking to a native TStatusBar so
+/// SimpleText remains reachable by assistive technology.</summary>
+function UiAttachStatusBarAccessibility(AStatusBar: TStatusBar): TObject;
+
 implementation
 
 uses
@@ -378,6 +402,48 @@ type
     function GetAccessibleRole: Integer; override;
     function GetAccessibleDefaultAction: WideString; override;
     function DoDefaultAction: Boolean; override;
+  end;
+
+  /// <summary>Accessibility bridge for native TEdit/TButton controls that keeps
+  /// explicit accessible names without requiring a custom registered class.</summary>
+  TUiNativeEditAccessible = class(TUiAccessibleBase)
+  private
+    FAccessibleName: string;
+    FAccessibleDescription: string;
+  protected
+    function GetAccessibleName: WideString; override;
+    function GetAccessibleValue: WideString; override;
+    function GetAccessibleDescription: WideString; override;
+    function GetAccessibleRole: Integer; override;
+    function GetAccessibleState: Integer; override;
+    function GetAccessibleDefaultAction: WideString; override;
+    function DoDefaultAction: Boolean; override;
+    function SetAccessibleValue(const AValue: WideString): HResult; override;
+  public
+    constructor Create(AControl: TWinControl; const AName,
+      ADescription: string);
+  end;
+
+  TUiNativeStatusBarAccessible = class(TUiAccessibleBase)
+  protected
+    function GetAccessibleName: WideString; override;
+    function GetAccessibleValue: WideString; override;
+    function GetAccessibleRole: Integer; override;
+    function GetAccessibleDefaultAction: WideString; override;
+    function DoDefaultAction: Boolean; override;
+  end;
+
+  TUiAccessibilityAttachment = class
+  private
+    FControl: TWinControl;
+    FOldWindowProc: TWndMethod;
+    FImpl: TObject;
+    FRef: IAccessible;
+    procedure WindowProc(var Message: TMessage);
+  public
+    constructor Create(AControl: TWinControl; AImpl: TObject;
+      const ARef: IAccessible);
+    destructor Destroy; override;
   end;
 
 function UiScalePx(const AValue, ADPI: Integer): Integer;
@@ -849,6 +915,170 @@ begin
     Result := E_FAIL;
 end;
 
+{ TUiNativeEditAccessible }
+
+constructor TUiNativeEditAccessible.Create(AControl: TWinControl;
+  const AName, ADescription: string);
+begin
+  inherited Create(AControl);
+  FAccessibleName := AName;
+  FAccessibleDescription := ADescription;
+end;
+
+function TUiNativeEditAccessible.GetAccessibleName: WideString;
+begin
+  if FAccessibleName <> '' then
+    Result := FAccessibleName
+  else if TargetControl is TCustomEdit then
+    Result := TCustomEdit(TargetControl).Text
+  else
+    Result := '';
+end;
+
+function TUiNativeEditAccessible.GetAccessibleValue: WideString;
+begin
+  if TargetControl is TCustomEdit then
+    Result := TCustomEdit(TargetControl).Text
+  else
+    Result := '';
+end;
+
+function TUiNativeEditAccessible.GetAccessibleDescription: WideString;
+begin
+  if FAccessibleDescription <> '' then
+    Result := FAccessibleDescription
+  else
+    Result := inherited GetAccessibleDescription;
+end;
+
+function TUiNativeEditAccessible.GetAccessibleRole: Integer;
+begin
+  Result := ROLE_SYSTEM_TEXT;
+end;
+
+function TUiNativeEditAccessible.GetAccessibleState: Integer;
+begin
+  Result := inherited GetAccessibleState or STATE_SYSTEM_FOCUSABLE;
+end;
+
+function TUiNativeEditAccessible.GetAccessibleDefaultAction: WideString;
+begin
+  Result := '';
+end;
+
+function TUiNativeEditAccessible.DoDefaultAction: Boolean;
+begin
+  Result := (TargetControl <> nil) and TargetControl.CanFocus;
+  if Result then
+    TargetControl.SetFocus;
+end;
+
+function TUiNativeEditAccessible.SetAccessibleValue(
+  const AValue: WideString): HResult;
+begin
+  if TargetControl is TCustomEdit then
+  begin
+    TCustomEdit(TargetControl).Text := AValue;
+    Result := S_OK;
+  end
+  else
+    Result := E_FAIL;
+end;
+
+{ TUiNativeStatusBarAccessible }
+
+function TUiNativeStatusBarAccessible.GetAccessibleName: WideString;
+begin
+  if TargetControl is TStatusBar then
+    Result := TStatusBar(TargetControl).SimpleText
+  else
+    Result := '';
+end;
+
+function TUiNativeStatusBarAccessible.GetAccessibleValue: WideString;
+begin
+  Result := GetAccessibleName;
+end;
+
+function TUiNativeStatusBarAccessible.GetAccessibleRole: Integer;
+begin
+  Result := ROLE_SYSTEM_STATUSBAR;
+end;
+
+function TUiNativeStatusBarAccessible.GetAccessibleDefaultAction: WideString;
+begin
+  Result := '';
+end;
+
+function TUiNativeStatusBarAccessible.DoDefaultAction: Boolean;
+begin
+  Result := False;
+end;
+
+{ TUiAccessibilityAttachment }
+
+constructor TUiAccessibilityAttachment.Create(AControl: TWinControl;
+  AImpl: TObject; const ARef: IAccessible);
+begin
+  inherited Create;
+  FControl := AControl;
+  FImpl := AImpl;
+  FRef := ARef;
+  FOldWindowProc := FControl.WindowProc;
+  FControl.WindowProc := WindowProc;
+end;
+
+destructor TUiAccessibilityAttachment.Destroy;
+begin
+  if FControl <> nil then
+    FControl.WindowProc := FOldWindowProc;
+  if FImpl <> nil then
+    TUiAccessibleBase(FImpl).Detach;
+  FRef := nil;
+  FImpl := nil;
+  FControl := nil;
+  inherited Destroy;
+end;
+
+procedure TUiAccessibilityAttachment.WindowProc(var Message: TMessage);
+begin
+  if (Message.Msg = WM_GETOBJECT) and
+    (Message.LParam = LPARAM(OBJID_CLIENT)) and (FRef <> nil) then
+  begin
+    Message.Result := LresultFromObject(IID_IAccessible, Message.WParam,
+      FRef);
+    Exit;
+  end;
+  FOldWindowProc(Message);
+end;
+
+function UiAttachEditAccessibility(AEdit: TCustomEdit;
+  const AName, ADescription: string): TObject;
+var
+  LImpl: TUiNativeEditAccessible;
+  LRef: IAccessible;
+begin
+  Result := nil;
+  if AEdit = nil then
+    Exit;
+  LImpl := TUiNativeEditAccessible.Create(AEdit, AName, ADescription);
+  LRef := LImpl;
+  Result := TUiAccessibilityAttachment.Create(AEdit, LImpl, LRef);
+end;
+
+function UiAttachStatusBarAccessibility(AStatusBar: TStatusBar): TObject;
+var
+  LImpl: TUiNativeStatusBarAccessible;
+  LRef: IAccessible;
+begin
+  Result := nil;
+  if AStatusBar = nil then
+    Exit;
+  LImpl := TUiNativeStatusBarAccessible.Create(AStatusBar);
+  LRef := LImpl;
+  Result := TUiAccessibilityAttachment.Create(AStatusBar, LImpl, LRef);
+end;
+
 { TUiStatusBarAccessible }
 
 function TUiStatusBarAccessible.GetAccessibleName: WideString;
@@ -1095,6 +1325,89 @@ begin
   end;
   ACanvas.Brush.Style := bsClear;
   ACanvas.Pen.Style := psSolid;
+end;
+
+procedure UiSetIconImage(const AImage: TImage; const AKind: TUiIconKind;
+  const AIconColor, ABoxColor: TColor;
+  const ACornerRadius: Integer);
+var
+  LBitmap: TBitmap;
+  LIconRect: TRect;
+  LInset, LCorner, LLineWidth: Integer;
+begin
+  if (AImage = nil) or (AImage.Width <= 0) or (AImage.Height <= 0) then
+    Exit;
+  LBitmap := TBitmap.Create;
+  try
+    LBitmap.Width := AImage.Width;
+    LBitmap.Height := AImage.Height;
+    LBitmap.Canvas.Brush.Style := bsSolid;
+    LBitmap.Canvas.Brush.Color := clFuchsia;
+    LBitmap.Canvas.FillRect(Rect(0, 0, LBitmap.Width, LBitmap.Height));
+    LCorner := UiScaleFor(AImage, ACornerRadius);
+    if ABoxColor <> clNone then
+    begin
+      LBitmap.Canvas.Brush.Color := ABoxColor;
+      LBitmap.Canvas.Pen.Style := psClear;
+      LBitmap.Canvas.RoundRect(0, 0, LBitmap.Width, LBitmap.Height,
+        LCorner * 2, LCorner * 2);
+      LInset := Max(UiScaleFor(AImage, 4),
+        Min(LBitmap.Width, LBitmap.Height) * 22 div 100);
+    end
+    else
+      LInset := Max(UiScaleFor(AImage, 1),
+        Min(LBitmap.Width, LBitmap.Height) * 12 div 100);
+    LIconRect := Rect(LInset, LInset, LBitmap.Width - LInset,
+      LBitmap.Height - LInset);
+    LLineWidth := Max(1, Min(LBitmap.Width, LBitmap.Height) div 12);
+    DrawUiIcon(LBitmap.Canvas, LIconRect, AKind, AIconColor, LLineWidth);
+    LBitmap.Transparent := True;
+    LBitmap.TransparentColor := clFuchsia;
+    AImage.Picture.Bitmap.Assign(LBitmap);
+    AImage.Picture.Bitmap.Transparent := True;
+    AImage.Picture.Bitmap.TransparentColor := clFuchsia;
+    AImage.Transparent := True;
+    AImage.Stretch := True;
+  finally
+    LBitmap.Free;
+  end;
+end;
+
+procedure UiInitIconImageList(const AImages: TImageList;
+  const AIconSize: Integer; const AColor: TColor);
+var
+  LBitmap: TBitmap;
+  LKind: TUiIconKind;
+begin
+  if (AImages = nil) or (AIconSize <= 0) then
+    Exit;
+  AImages.Clear;
+  AImages.Width := AIconSize;
+  AImages.Height := AIconSize;
+  LBitmap := TBitmap.Create;
+  try
+    LBitmap.Width := AIconSize;
+    LBitmap.Height := AIconSize;
+    for LKind := Succ(Low(TUiIconKind)) to High(TUiIconKind) do
+    begin
+      LBitmap.Canvas.Brush.Style := bsSolid;
+      LBitmap.Canvas.Brush.Color := clFuchsia;
+      LBitmap.Canvas.FillRect(Rect(0, 0, AIconSize, AIconSize));
+      DrawUiIcon(LBitmap.Canvas, Rect(2, 2, AIconSize - 2, AIconSize - 2),
+        LKind, AColor, Max(1, AIconSize div 10));
+      AImages.AddMasked(LBitmap, clFuchsia);
+    end;
+  finally
+    LBitmap.Free;
+  end;
+end;
+
+function UiIconImageIndex(const AKind: TUiIconKind): Integer;
+begin
+  if AKind = ikNone then
+    Result := -1
+  else
+    Result := Ord(AKind) - 1;
 end;
 
 { TRoundedPanel }

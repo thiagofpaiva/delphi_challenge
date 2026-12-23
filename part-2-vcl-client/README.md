@@ -83,21 +83,20 @@ Escopo entregue:
   reestilizados na mesma linguagem visual; nenhum campo ou comportamento foi
   adicionado além do escopo F02–F04.
 - Correções de revisão: pills desenhadas com `Canvas` VCL e texto com fundo
-  transparente (`SetBkMode`), sem caixas brancas no texto; `TFlatButton` com
-  papel/nome acessível MSAA/UIA, fallback `AccessibleName` → `Caption` →
-  `Hint`, ativação por `Espaço`/`Enter` e anel de foco adaptativo com contraste
-  ≥ 3:1; `TUiEdit` com nome acessível (`Título`/`Prioridade`); dicas e
-  subtítulo com contraste ≥ 4,5:1 sobre o fundo real; `TUiStatusBar` com papel
-  `ROLE_SYSTEM_STATUSBAR`, nome sincronizado com `SimpleText` e notificação de
-  mudança; `TUiText` expõe via MSAA/UIA os textos dinâmicos de estado, erro,
-  validação, valores e confirmação; botões icon-only `Fechar` com nome
-  acessível explícito; confirmação de exclusão temática
-  (`TTaskConfirmForm`), sem `MessageDlg` nativo, com literais acentuados em
-  UTF-8 com BOM.
+  transparente (`SetBkMode`), sem caixas brancas no texto; botões, cartões,
+  campos, ícones, barra de status e textos das forms usam componentes VCL
+  nativos (`TButton`, `TPanel`, `TEdit`, `TImage`, `TStatusBar`, `TStaticText`)
+  com aparência simplificada em relação ao tema plano original; a ponte MSAA
+  mantém nomes acessíveis para campos (`Título`/`Prioridade`) e barra de status
+  (`ROLE_SYSTEM_STATUSBAR`, nome sincronizado com `SimpleText`); os botões de
+  fechar usam `Caption` nativo `Fechar`; os textos dinâmicos usam
+  `TStaticText`/MSAA; dicas e subtítulo mantêm contraste ≥ 4,5:1 sobre o fundo
+  real; confirmação de exclusão temática (`TTaskConfirmForm`), sem `MessageDlg`
+  nativo, com literais acentuados em UTF-8 com BOM.
 - Concorrência de estatísticas: `Retry` durante uma requisição em voo inicia
   nova operação (operation seed) e descarta a conclusão antiga; o refresh da
   lista nunca é descartado e não pinta cartões defasados após mutação.
-- DPI: métricas de layout, linhas da lista, pills, ícones e controles custom
+- DPI: métricas de layout, linhas da lista, pills, ícones e controles nativos
   escalam a partir de 96 DPI (`UiScalePx`/`UiScaleFor`/`UiGetDPI`), incluindo
   tratamento de `WM_DPICHANGED`. A simulação in-process com `ScaleForPPI`
   (120/144 DPI) é apenas um teste de escalonamento interno e **não** constitui
@@ -280,13 +279,11 @@ Configuração, política de TLS e manuseio de segredos:
   - `AsyncExecutor`: executa trabalho em thread anônima e sempre enfileira a
     conclusão na thread principal (`TThread.Queue`).
 - **UI**:
-  - `Ui.Controls`: controles VCL próprios sem dependências externas
-    (`TRoundedPanel`, `TInputPanel`, `TIconBox`, `TFlatButton`, `TUiStatusBar`,
-    `TUiEdit`, `TUiText`, `TUiAccessibleBase`/acessíveis MSAA-UIA e helpers de
-    DPI) para cartões, campos, ícones vetoriais, botões arredondados com
-    hover/pressed/foco, ativação por teclado (`Espaço`/`Enter`), barra de
-    status temática acessível, campos e textos dinâmicos com nome acessível,
-    além da paleta do tema.
+  - `Ui.Controls`: constantes do tema, helpers de DPI e escala, desenho dos
+    ícones vetoriais usado por `TImage`/`TImageList` e pontes MSAA para os
+    controles nativos. Os DFMs usam apenas controles VCL nativos
+    (`TPanel`, `TImage`, `TButton`, `TEdit`, `TStatusBar`, `TStaticText`),
+    sem dependências externas e sem pacote design-time.
   - `MainForm`: cabeçalho com status de conexão, URL segura e modo de chave;
     três cartões de estatísticas reais (`Total de tarefas`, `Prioridade média`,
     `Concluídas em 7 dias`) com estados de carregamento/erro+retry; botões
@@ -304,8 +301,8 @@ Configuração, política de TLS e manuseio de segredos:
     atuais ao mesmo tempo, sem alterar portas ou contratos da API;
     `TTaskStatisticsPresenter.Retry` supersede uma requisição em voo via
     operation seed.
-  - `TaskEntryForm`: modal sem borda com `Título`, `Prioridade` (`TUiEdit` com
-    nomes acessíveis), dicas de regras com contraste adequado, status inicial
+  - `TaskEntryForm`: modal sem borda com `Título`, `Prioridade` (`TEdit` nativo
+    com nomes acessíveis), dicas de regras com contraste adequado, status inicial
     "Pendente (definido pelo serviço)", erros por campo e erro geral,
     `Salvar`/`Cancelar` e indicador "Salvando...". `Enter` salva, `Esc`/fechar
     cancela, erros de campo somem ao editar; bloqueia fechamento/cancelamento
@@ -322,6 +319,29 @@ Configuração, política de TLS e manuseio de segredos:
   - Após `mrOk` da entrada, a lista principal é recarregada do serviço; se a
     criação foi confirmada mas a atualização da lista falhar, o estado de erro
     diferencia "tarefa criada" de falha de refresh.
+
+### Controles VCL nativos e design-time
+
+As quatro forms (`MainForm`, `TaskEntryForm`, `TaskStatisticsForm` e
+`ConfirmForm`) usam somente componentes VCL nativos nos DFMs: `TPanel`
+(cartões e campos), `TImage` (ícones vetoriais renderizados em bitmap),
+`TButton` (com `TImageList` para ícones), `TEdit`, `TStatusBar` e
+`TStaticText`. Por isso o designer do Delphi 10.1 Berlin abre os formulários
+diretamente, sem pacote design-time instalado e sem avisos de classe não
+encontrada. Os componentes e comportamentos originais dos DFMs foram
+preservados; nenhum pacote em `packages/` é necessário.
+
+**Simplificações visuais assumidas:** os cartões perderam cantos arredondados e
+os botões usam a aparência nativa do Windows em vez das cores planas e do
+hover/pressed customizados. Os ícones vetoriais continuam sendo desenhados em
+runtime dentro de `TImage`/`TImageList`; no designer os `TImage` aparecem
+vazios porque o bitmap é gerado no `FormCreate`.
+
+**Acessibilidade:** nomes acessíveis dos campos (`Título`/`Prioridade`) e da
+barra de status (nome/valor seguindo `SimpleText`) são mantidos por uma ponte
+MSAA instalada em runtime sobre os controles nativos; os botões de fechar usam
+`Caption = 'Fechar'` nativo, os demais botões expõem o próprio `Caption` e os
+textos dinâmicos usam `TStaticText`/MSAA nativo.
 
 ### Grupo de projetos e handoff (F05)
 
@@ -396,16 +416,16 @@ enfileirado:
   lista com busca de dados atuais e retorno preservando a lista, exibição dos
   três valores, média numérica e média nula, erro de serviço com
   `Tentar novamente` buscando dados atuais e `Voltar` disponível.
-- Acessibilidade/teclado: `TFlatButton` expõe nome/papel `ROLE_SYSTEM_PUSHBUTTON`
-  via MSAA/UIA, fallback `AccessibleName` → `Caption` → `Hint`, estado
-  focado/desabilitado, ação padrão e ativação por `Espaço`/`Enter`; anel de
-  foco com contraste ≥ 3:1 nas variantes; `TUiEdit` expõe nome `Título`/
-  `Prioridade`, papel de texto e valor; `TUiStatusBar` expõe papel
-  `ROLE_SYSTEM_STATUSBAR` e nome sincronizado com `SimpleText` com notificação
-  de mudança; `TUiText` expõe os textos dinâmicos reais de estado, erro,
-  validação, valores e confirmação; botões icon-only `Fechar` nas forms reais
-  têm nome acessível; dicas e subtítulo com contraste ≥ 4,5:1 sobre o fundo
-  real; todas as `TFlatButton` das forms reais são verificadas no smoke.
+- Acessibilidade/teclado: os `TButton` nativos expõem nome/papel
+  `ROLE_SYSTEM_PUSHBUTTON` via MSAA/UIA, estado focado/desabilitado e ação
+  padrão; os campos `TEdit` e a barra de status recebem nomes explícitos pela
+  ponte MSAA (`Título`/`Prioridade`, papel `ROLE_SYSTEM_STATUSBAR` e nome
+  sincronizado com `SimpleText`); os botões de fechar expõem `Caption` nativo
+  `Fechar`; os `TStaticText` expõem os textos dinâmicos reais de estado, erro,
+  validação, valores e confirmação; os botões visíveis das forms reais são
+  verificados no smoke. O anel de foco visual customizado dos botões planos
+  foi substituído pelo foco nativo do Windows; os testes de contraste do anel
+  customizado permanecem cobrindo apenas o controle legado.
 - Concorrência: estatísticas antigas pendentes durante mutação/refresh são
   descartadas e os cartões só recebem a resposta nova, sem perder o refresh.
 - Renderização da pill: bitmap real do `TListView` via `PaintTo` confirma pill

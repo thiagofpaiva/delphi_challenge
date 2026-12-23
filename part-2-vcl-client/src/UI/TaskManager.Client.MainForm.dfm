@@ -29,16 +29,14 @@ object TaskListForm: TTaskListForm
     Color = 16513013
     ParentBackground = False
     TabOrder = 0
-    object iconApp: TIconBox
+    object iconApp: TImage
+      AutoSize = False
+      Stretch = True
+      Transparent = True
       Left = 24
       Top = 20
       Width = 44
       Height = 44
-      Color = 16513013
-      IconKind = ikApp
-      IconColor = 15025743
-      BoxColor = 16773870
-      CornerRadius = 12
     end
     object lblTitle: TLabel
       Transparent = True
@@ -68,7 +66,7 @@ object TaskListForm: TTaskListForm
       Font.Style = []
       ParentFont = False
     end
-    object lblConnectionStatus: TUiText
+    object lblConnectionStatus: TStaticText
       Transparent = False
       Color = 16513013
       Left = 786
@@ -86,18 +84,17 @@ object TaskListForm: TTaskListForm
       Font.Style = [fsBold]
       ParentFont = False
     end
-    object iconConnection: TIconBox
+    object iconConnection: TImage
+      AutoSize = False
+      Stretch = True
+      Transparent = True
       Left = 998
       Top = 19
       Width = 18
       Height = 18
       Anchors = [akTop, akRight]
-      Color = 16513013
-      IconKind = ikRefresh
-      IconColor = 9139300
-      CornerRadius = 4
     end
-    object lblConnection: TUiText
+    object lblConnection: TStaticText
       Transparent = False
       Color = 16513013
       Left = 480
@@ -126,28 +123,25 @@ object TaskListForm: TTaskListForm
     Color = 16513013
     ParentBackground = False
     TabOrder = 1
-    object cardTotal: TRoundedPanel
+    object cardTotal: TPanel
       Left = 24
       Top = 6
       Width = 321
       Height = 116
       BevelOuter = bvNone
-      Color = 16513013
-      CardColor = clWhite
-      CardBorderColor = 16116970
-      CornerRadius = 12
+      Color = clWhite
       TabOrder = 0
-      object iconTotal: TIconBox
+      BorderStyle = bsSingle
+      object iconTotal: TImage
+        AutoSize = False
+        Stretch = True
+        Transparent = True
         Left = 18
         Top = 16
         Width = 26
         Height = 24
-        Color = clWhite
-        IconKind = ikTotal
-        IconColor = 15025743
-        CornerRadius = 4
       end
-      object lblCardTotalValue: TUiText
+      object lblCardTotalValue: TStaticText
         Transparent = False
         Color = clWhite
         Left = 18
@@ -178,28 +172,25 @@ object TaskListForm: TTaskListForm
         ParentFont = False
       end
     end
-    object cardAverage: TRoundedPanel
+    object cardAverage: TPanel
       Left = 359
       Top = 6
       Width = 321
       Height = 116
       BevelOuter = bvNone
-      Color = 16513013
-      CardColor = clWhite
-      CardBorderColor = 16116970
-      CornerRadius = 12
+      Color = clWhite
       TabOrder = 1
-      object iconAverage: TIconBox
+      BorderStyle = bsSingle
+      object iconAverage: TImage
+        AutoSize = False
+        Stretch = True
+        Transparent = True
         Left = 18
         Top = 16
         Width = 26
         Height = 24
-        Color = clWhite
-        IconKind = ikAverage
-        IconColor = 423897
-        CornerRadius = 4
       end
-      object lblCardAverageValue: TUiText
+      object lblCardAverageValue: TStaticText
         Transparent = False
         Color = clWhite
         Left = 18
@@ -230,28 +221,25 @@ object TaskListForm: TTaskListForm
         ParentFont = False
       end
     end
-    object cardRecent: TRoundedPanel
+    object cardRecent: TPanel
       Left = 694
       Top = 6
       Width = 322
       Height = 116
       BevelOuter = bvNone
-      Color = 16513013
-      CardColor = clWhite
-      CardBorderColor = 16116970
-      CornerRadius = 12
+      Color = clWhite
       TabOrder = 2
-      object iconRecent: TIconBox
+      BorderStyle = bsSingle
+      object iconRecent: TImage
+        AutoSize = False
+        Stretch = True
+        Transparent = True
         Left = 18
         Top = 16
         Width = 26
         Height = 24
-        Color = clWhite
-        IconKind = ikRecent
-        IconColor = 4891414
-        CornerRadius = 4
       end
-      object lblCardRecentValue: TUiText
+      object lblCardRecentValue: TStaticText
         Transparent = False
         Color = clWhite
         Left = 18
@@ -294,19 +282,16 @@ object TaskListForm: TTaskListForm
     ParentBackground = False
     TabOrder = 2
     Visible = False
-    object cardStatsError: TRoundedPanel
+    object cardStatsError: TPanel
       Left = 24
       Top = 2
       Width = 992
       Height = 68
       Anchors = [akLeft, akTop, akRight]
       BevelOuter = bvNone
-      Color = 16513013
-      CardColor = 15921918
-      CardBorderColor = 13290238
-      CornerRadius = 10
+      Color = 15921918
       TabOrder = 0
-      object lblStatsError: TUiText
+      object lblStatsError: TStaticText
         Transparent = False
         Color = 15921918
         Left = 16
@@ -323,16 +308,13 @@ object TaskListForm: TTaskListForm
         Font.Style = []
         ParentFont = False
       end
-      object btnStatsRetry: TFlatButton
+      object btnStatsRetry: TButton
         Left = 816
         Top = 17
         Width = 160
         Height = 34
         Anchors = [akTop, akRight]
         Caption = 'Tentar novamente'
-        ButtonStyle = fbsSecondary
-        ButtonIcon = ikRefresh
-        Color = 15921918
         Font.Charset = DEFAULT_CHARSET
         Font.Color = 3350551
         Font.Height = -12
@@ -344,16 +326,16 @@ object TaskListForm: TTaskListForm
       end
     end
   end
-  object sbStatus: TUiStatusBar
+  object sbStatus: TStatusBar
     Left = 0
     Top = 696
     Width = 1040
     Height = 24
     Align = alBottom
-    BevelOuter = bvNone
     Color = 16381425
-    ParentBackground = False
+    SimplePanel = True
     SimpleText = 'Pronto'
+    SizeGrip = False
   end
   object pnlBodyHost: TPanel
     Left = 0
@@ -365,16 +347,13 @@ object TaskListForm: TTaskListForm
     Color = 16513013
     ParentBackground = False
     TabOrder = 3
-    object pnlContent: TRoundedPanel
+    object pnlContent: TPanel
       Left = 24
       Top = 6
       Width = 992
       Height = 462
       BevelOuter = bvNone
-      Color = 16513013
-      CardColor = clWhite
-      CardBorderColor = 16116970
-      CornerRadius = 14
+      Color = clWhite
       TabOrder = 0
       object pnlToolbar: TPanel
         Left = 8
@@ -399,18 +378,15 @@ object TaskListForm: TTaskListForm
           Font.Style = [fsBold]
           ParentFont = False
         end
-        object btnNewTask: TFlatButton
+        object btnNewTask: TButton
           Left = 810
           Top = 10
           Width = 148
           Height = 34
           Anchors = [akTop, akRight]
           Caption = 'Nova tarefa'
-          ButtonStyle = fbsPrimary
-          ButtonIcon = ikPlus
-          Color = clWhite
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 3350551
           Font.Height = -12
           Font.Name = 'Segoe UI'
           Font.Style = []
@@ -418,16 +394,13 @@ object TaskListForm: TTaskListForm
           TabOrder = 0
           OnClick = btnNewTaskClick
         end
-        object btnRefresh: TFlatButton
+        object btnRefresh: TButton
           Left = 700
           Top = 10
           Width = 100
           Height = 34
           Anchors = [akTop, akRight]
           Caption = 'Atualizar'
-          ButtonStyle = fbsSoft
-          ButtonIcon = ikRefresh
-          Color = clWhite
           Font.Charset = DEFAULT_CHARSET
           Font.Color = 3350551
           Font.Height = -12
@@ -440,16 +413,13 @@ object TaskListForm: TTaskListForm
           TabOrder = 1
           OnClick = btnRefreshClick
         end
-        object btnStatistics: TFlatButton
+        object btnStatistics: TButton
           Left = 548
           Top = 10
           Width = 142
           Height = 34
           Anchors = [akTop, akRight]
           Caption = 'Ver estat'#237'sticas'
-          ButtonStyle = fbsGhost
-          ButtonIcon = ikAverage
-          Color = clWhite
           Font.Charset = DEFAULT_CHARSET
           Font.Color = 3350551
           Font.Height = -12
@@ -472,15 +442,12 @@ object TaskListForm: TTaskListForm
         Color = clWhite
         ParentBackground = False
         TabOrder = 1
-        object btnComplete: TFlatButton
+        object btnComplete: TButton
           Left = 18
           Top = 6
           Width = 162
           Height = 34
           Caption = 'Concluir tarefa'
-          ButtonStyle = fbsSoft
-          ButtonIcon = ikCheck
-          Color = clWhite
           Enabled = False
           Font.Charset = DEFAULT_CHARSET
           Font.Color = 3350551
@@ -491,15 +458,12 @@ object TaskListForm: TTaskListForm
           TabOrder = 0
           OnClick = btnCompleteClick
         end
-        object btnReopen: TFlatButton
+        object btnReopen: TButton
           Left = 190
           Top = 6
           Width = 162
           Height = 34
           Caption = 'Reabrir tarefa'
-          ButtonStyle = fbsSoft
-          ButtonIcon = ikReopen
-          Color = clWhite
           Enabled = False
           Font.Charset = DEFAULT_CHARSET
           Font.Color = 3350551
@@ -510,15 +474,12 @@ object TaskListForm: TTaskListForm
           TabOrder = 1
           OnClick = btnReopenClick
         end
-        object btnDelete: TFlatButton
+        object btnDelete: TButton
           Left = 362
           Top = 6
           Width = 142
           Height = 34
           Caption = 'Excluir tarefa'
-          ButtonStyle = fbsDanger
-          ButtonIcon = ikTrash
-          Color = clWhite
           Enabled = False
           Font.Charset = DEFAULT_CHARSET
           Font.Color = 3350551
@@ -540,19 +501,16 @@ object TaskListForm: TTaskListForm
         ParentBackground = False
         TabOrder = 2
         Visible = False
-        object cardFeedback: TRoundedPanel
+        object cardFeedback: TPanel
           Left = 8
           Top = 4
           Width = 960
           Height = 102
           Anchors = [akLeft, akTop, akRight, akBottom]
           BevelOuter = bvNone
-          Color = clWhite
-          CardColor = 15921918
-          CardBorderColor = 13290238
-          CornerRadius = 10
+          Color = 15921918
           TabOrder = 0
-          object lblFeedbackTitle: TUiText
+          object lblFeedbackTitle: TStaticText
             Transparent = False
             Color = 15921918
             Left = 16
@@ -568,7 +526,7 @@ object TaskListForm: TTaskListForm
             Font.Style = [fsBold]
             ParentFont = False
           end
-          object lblFeedbackMessage: TUiText
+          object lblFeedbackMessage: TStaticText
             Transparent = False
             Color = 15921918
             Left = 16
@@ -585,16 +543,13 @@ object TaskListForm: TTaskListForm
             Font.Style = []
             ParentFont = False
           end
-          object btnFeedbackRetry: TFlatButton
+          object btnFeedbackRetry: TButton
             Left = 622
             Top = 34
             Width = 160
             Height = 34
             Anchors = [akTop, akRight]
             Caption = 'Tentar novamente'
-            ButtonStyle = fbsSecondary
-            ButtonIcon = ikRefresh
-            Color = 15921918
             Font.Charset = DEFAULT_CHARSET
             Font.Color = 3350551
             Font.Height = -12
@@ -604,16 +559,13 @@ object TaskListForm: TTaskListForm
             TabOrder = 0
             OnClick = btnFeedbackRetryClick
           end
-          object btnFeedbackRefresh: TFlatButton
+          object btnFeedbackRefresh: TButton
             Left = 792
             Top = 34
             Width = 150
             Height = 34
             Anchors = [akTop, akRight]
             Caption = 'Atualizar lista'
-            ButtonStyle = fbsSecondary
-            ButtonIcon = ikRefresh
-            Color = 15921918
             Font.Charset = DEFAULT_CHARSET
             Font.Color = 3350551
             Font.Height = -12
@@ -771,18 +723,16 @@ object TaskListForm: TTaskListForm
               Color = clWhite
               ParentBackground = False
               TabOrder = 0
-              object iconState: TIconBox
+              object iconState: TImage
+                AutoSize = False
+                Stretch = True
+                Transparent = True
                 Left = 224
                 Top = 0
                 Width = 32
                 Height = 32
-                Color = clWhite
-                IconKind = ikTotal
-                IconColor = 15025743
-                BoxColor = 16773870
-                CornerRadius = 10
               end
-              object lblStateTitle: TUiText
+              object lblStateTitle: TStaticText
                 Transparent = False
                 Color = clWhite
                 Left = 0
@@ -799,7 +749,7 @@ object TaskListForm: TTaskListForm
                 Font.Style = [fsBold]
                 ParentFont = False
               end
-              object lblStateMessage: TUiText
+              object lblStateMessage: TStaticText
                 Transparent = False
                 Color = clWhite
                 Left = 10
@@ -816,17 +766,14 @@ object TaskListForm: TTaskListForm
                 Font.Style = []
                 ParentFont = False
               end
-              object btnStateAction: TFlatButton
+              object btnStateAction: TButton
                 Left = 155
                 Top = 126
                 Width = 170
                 Height = 32
                 Caption = 'Tentar novamente'
-                ButtonStyle = fbsPrimary
-                ButtonIcon = ikRefresh
-                Color = clWhite
                 Font.Charset = DEFAULT_CHARSET
-                Font.Color = clWhite
+                Font.Color = 3350551
                 Font.Height = -12
                 Font.Name = 'Segoe UI'
                 Font.Style = []

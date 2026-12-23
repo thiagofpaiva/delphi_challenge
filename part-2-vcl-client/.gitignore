@@ -5,6 +5,10 @@ build/
 *.res
 *.map
 *.drc
+*.bpl
+*.dcp
+*.bpi
+*.lib
 *.dproj.local
 *.identcache
 *.stat

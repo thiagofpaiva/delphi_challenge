@@ -71,47 +71,47 @@ type
 
   TTaskListForm = class(TForm)
     pnlHeader: TPanel;
-    iconApp: TIconBox;
+    iconApp: TImage;
     lblTitle: TLabel;
     lblSubtitle: TLabel;
-    lblConnectionStatus: TUiText;
-    iconConnection: TIconBox;
-    lblConnection: TUiText;
+    lblConnectionStatus: TStaticText;
+    iconConnection: TImage;
+    lblConnection: TStaticText;
     pnlStatsArea: TPanel;
-    cardTotal: TRoundedPanel;
-    iconTotal: TIconBox;
-    lblCardTotalValue: TUiText;
+    cardTotal: TPanel;
+    iconTotal: TImage;
+    lblCardTotalValue: TStaticText;
     lblCardTotalCaption: TLabel;
-    cardAverage: TRoundedPanel;
-    iconAverage: TIconBox;
-    lblCardAverageValue: TUiText;
+    cardAverage: TPanel;
+    iconAverage: TImage;
+    lblCardAverageValue: TStaticText;
     lblCardAverageCaption: TLabel;
-    cardRecent: TRoundedPanel;
-    iconRecent: TIconBox;
-    lblCardRecentValue: TUiText;
+    cardRecent: TPanel;
+    iconRecent: TImage;
+    lblCardRecentValue: TStaticText;
     lblCardRecentCaption: TLabel;
     pnlStatsError: TPanel;
-    cardStatsError: TRoundedPanel;
-    lblStatsError: TUiText;
-    btnStatsRetry: TFlatButton;
-    sbStatus: TUiStatusBar;
+    cardStatsError: TPanel;
+    lblStatsError: TStaticText;
+    btnStatsRetry: TButton;
+    sbStatus: TStatusBar;
     pnlBodyHost: TPanel;
-    pnlContent: TRoundedPanel;
+    pnlContent: TPanel;
     pnlToolbar: TPanel;
     lblSectionTitle: TLabel;
-    btnStatistics: TFlatButton;
-    btnRefresh: TFlatButton;
-    btnNewTask: TFlatButton;
+    btnStatistics: TButton;
+    btnRefresh: TButton;
+    btnNewTask: TButton;
     pnlActions: TPanel;
-    btnComplete: TFlatButton;
-    btnReopen: TFlatButton;
-    btnDelete: TFlatButton;
+    btnComplete: TButton;
+    btnReopen: TButton;
+    btnDelete: TButton;
     pnlFeedback: TPanel;
-    cardFeedback: TRoundedPanel;
-    lblFeedbackTitle: TUiText;
-    lblFeedbackMessage: TUiText;
-    btnFeedbackRetry: TFlatButton;
-    btnFeedbackRefresh: TFlatButton;
+    cardFeedback: TPanel;
+    lblFeedbackTitle: TStaticText;
+    lblFeedbackMessage: TStaticText;
+    btnFeedbackRetry: TButton;
+    btnFeedbackRefresh: TButton;
     pnlTableArea: TPanel;
     pnlTableHeader: TPanel;
     lblColId: TLabel;
@@ -122,10 +122,10 @@ type
     lvTasks: TListView;
     pnlState: TPanel;
     pnlStateBox: TPanel;
-    iconState: TIconBox;
-    lblStateTitle: TUiText;
-    lblStateMessage: TUiText;
-    btnStateAction: TFlatButton;
+    iconState: TImage;
+    lblStateTitle: TStaticText;
+    lblStateMessage: TStaticText;
+    btnStateAction: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
@@ -170,6 +170,11 @@ type
     FFeedbackCanRetry: Boolean;
     FUpdatingList: Boolean;
     FListImages: TImageList;
+    FButtonImages: TImageList;
+    FStatusBarAccessibility: TObject;
+    procedure SetupNativeButtons;
+    procedure AssignNativeButton(AButton: TButton;
+      const AIcon: TUiIconKind; const AStyle: TFlatButtonStyle);
     procedure ConfigureState(const ATitle, AMessage: string;
       const AAction: TTaskListAction; const AShowAction: Boolean);
     procedure PositionStateBox;
@@ -357,11 +362,57 @@ begin
     LBitmap.Free;
   end;
   lvTasks.SmallImages := FListImages;
+  SetupNativeButtons;
+  FStatusBarAccessibility := UiAttachStatusBarAccessibility(sbStatus);
   OnAfterMonitorDpiChanged := FormAfterMonitorDpiChanged;
+
+  UiSetIconImage(iconApp, ikApp, UI_COLOR_PRIMARY, UI_COLOR_PRIMARY_SOFT, 12);
+  UiSetIconImage(iconConnection, ikRefresh, UI_COLOR_SECONDARY, clNone, 4);
+  UiSetIconImage(iconTotal, ikTotal, UI_COLOR_PRIMARY, clNone, 4);
+  UiSetIconImage(iconAverage, ikAverage, UI_COLOR_AMBER, clNone, 4);
+  UiSetIconImage(iconRecent, ikRecent, UI_COLOR_GREEN, clNone, 4);
+  UiSetIconImage(iconState, ikTotal, UI_COLOR_PRIMARY,
+    UI_COLOR_PRIMARY_SOFT, 10);
 
   LayoutDashboard;
   ApplyStatsLoading;
   ApplyConnectionStatus('Carregando...', UI_COLOR_SECONDARY);
+end;
+
+procedure TTaskListForm.AssignNativeButton(AButton: TButton;
+  const AIcon: TUiIconKind; const AStyle: TFlatButtonStyle);
+begin
+  AButton.Images := FButtonImages;
+  AButton.ImageIndex := UiIconImageIndex(AIcon);
+  case AStyle of
+    fbsPrimary:
+      begin
+        AButton.Font.Style := [fsBold];
+        AButton.Font.Color := UI_COLOR_TEXT;
+      end;
+    fbsSoft, fbsGhost:
+      AButton.Font.Color := UI_COLOR_PRIMARY_TEXT;
+    fbsDanger:
+      AButton.Font.Color := UI_COLOR_RED_TEXT;
+  else
+    AButton.Font.Color := UI_COLOR_SLATE;
+  end;
+end;
+
+procedure TTaskListForm.SetupNativeButtons;
+begin
+  FButtonImages := TImageList.Create(Self);
+  UiInitIconImageList(FButtonImages, 16, UI_COLOR_TEXT);
+  AssignNativeButton(btnStatsRetry, ikRefresh, fbsSecondary);
+  AssignNativeButton(btnNewTask, ikPlus, fbsPrimary);
+  AssignNativeButton(btnRefresh, ikRefresh, fbsSoft);
+  AssignNativeButton(btnStatistics, ikAverage, fbsGhost);
+  AssignNativeButton(btnComplete, ikCheck, fbsSoft);
+  AssignNativeButton(btnReopen, ikReopen, fbsSoft);
+  AssignNativeButton(btnDelete, ikTrash, fbsDanger);
+  AssignNativeButton(btnFeedbackRetry, ikRefresh, fbsSecondary);
+  AssignNativeButton(btnFeedbackRefresh, ikRefresh, fbsSecondary);
+  AssignNativeButton(btnStateAction, ikRefresh, fbsPrimary);
 end;
 
 procedure TTaskListForm.Initialize(const ATaskApi: ITaskApi;
@@ -394,6 +445,7 @@ end;
 procedure TTaskListForm.FormDestroy(Sender: TObject);
 begin
   Screen.Cursor := crDefault;
+  FreeAndNil(FStatusBarAccessibility);
   if FPresenter <> nil then
     FPresenter.Deactivate;
   if FStatsPresenter <> nil then
@@ -896,20 +948,11 @@ begin
   lblConnectionStatus.Caption := AText;
   lblConnectionStatus.Font.Color := AColor;
   if AColor = UI_COLOR_GREEN then
-  begin
-    iconConnection.IconKind := ikCheck;
-    iconConnection.IconColor := UI_COLOR_GREEN;
-  end
+    UiSetIconImage(iconConnection, ikCheck, UI_COLOR_GREEN, clNone, 4)
   else if AColor = UI_COLOR_RED then
-  begin
-    iconConnection.IconKind := ikError;
-    iconConnection.IconColor := UI_COLOR_RED;
-  end
+    UiSetIconImage(iconConnection, ikError, UI_COLOR_RED, clNone, 4)
   else
-  begin
-    iconConnection.IconKind := ikRefresh;
-    iconConnection.IconColor := UI_COLOR_SECONDARY;
-  end;
+    UiSetIconImage(iconConnection, ikRefresh, UI_COLOR_SECONDARY, clNone, 4);
 end;
 
 procedure TTaskListForm.ConfigureState(const ATitle, AMessage: string;
@@ -922,31 +965,25 @@ begin
     tlaRetry:
       begin
         btnStateAction.Caption := 'Tentar novamente';
-        btnStateAction.ButtonIcon := ikRefresh;
-        iconState.IconKind := ikError;
-        iconState.IconColor := UI_COLOR_RED;
-        iconState.BoxColor := UI_COLOR_RED_BG;
+        btnStateAction.ImageIndex := UiIconImageIndex(ikRefresh);
+        UiSetIconImage(iconState, ikError, UI_COLOR_RED,
+          UI_COLOR_RED_BG, 10);
       end;
     tlaNewTask:
       begin
         btnStateAction.Caption := 'Nova tarefa';
-        btnStateAction.ButtonIcon := ikPlus;
-        iconState.IconKind := ikEmpty;
-        iconState.IconColor := UI_COLOR_SECONDARY;
-        iconState.BoxColor := UI_COLOR_TABLE_HEADER;
+        btnStateAction.ImageIndex := UiIconImageIndex(ikPlus);
+        UiSetIconImage(iconState, ikEmpty, UI_COLOR_SECONDARY,
+          UI_COLOR_TABLE_HEADER, 10);
       end;
   else
     begin
       btnStateAction.Caption := '';
-      iconState.IconKind := ikTotal;
-      iconState.IconColor := UI_COLOR_PRIMARY;
-      iconState.BoxColor := UI_COLOR_PRIMARY_SOFT;
+      btnStateAction.ImageIndex := -1;
+      UiSetIconImage(iconState, ikTotal, UI_COLOR_PRIMARY,
+        UI_COLOR_PRIMARY_SOFT, 10);
     end;
   end;
-  if btnStateAction.Caption <> '' then
-    btnStateAction.AccessibleName := btnStateAction.Caption
-  else
-    btnStateAction.AccessibleName := 'Ação contextual';
   btnStateAction.Visible := AShowAction;
   btnStateAction.Enabled := AShowAction and (not FBusy);
   if pnlTableHeader <> nil then

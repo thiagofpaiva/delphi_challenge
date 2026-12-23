@@ -19,6 +19,7 @@ uses
   Vcl.Forms,
   Vcl.ExtCtrls,
   Vcl.StdCtrls,
+  Vcl.ImgList,
   TaskManager.Client.Types,
   TaskManager.Client.Ports,
   TaskManager.Client.Views,
@@ -47,27 +48,27 @@ type
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblSubtitle: TLabel;
-    btnClose: TFlatButton;
+    btnClose: TButton;
     pnlBody: TPanel;
     lblTitleCaption: TLabel;
-    pnlTitleInput: TInputPanel;
-    edtTitle: TUiEdit;
+    pnlTitleInput: TPanel;
+    edtTitle: TEdit;
     lblTitleHint: TLabel;
-    lblTitleError: TUiText;
+    lblTitleError: TStaticText;
     lblPriorityCaption: TLabel;
-    pnlPriorityInput: TInputPanel;
-    edtPriority: TUiEdit;
+    pnlPriorityInput: TPanel;
+    edtPriority: TEdit;
     lblPriorityHint: TLabel;
-    lblPriorityError: TUiText;
-    pnlStatusInfo: TRoundedPanel;
+    lblPriorityError: TStaticText;
+    pnlStatusInfo: TPanel;
     lblStatusCaption: TLabel;
     lblStatusValue: TLabel;
-    lblGeneralError: TUiText;
+    lblGeneralError: TStaticText;
     pnlButtons: TPanel;
     pnlDivider: TPanel;
-    lblSaving: TUiText;
-    btnSave: TFlatButton;
-    btnCancel: TFlatButton;
+    lblSaving: TStaticText;
+    btnSave: TButton;
+    btnCancel: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
@@ -90,7 +91,12 @@ type
     FTaskApi: ITaskApi;
     FExecutor: IAsyncExecutor;
     FInitialized: Boolean;
+    FButtonImages: TImageList;
+    FTitleEditAccessibility: TObject;
+    FPriorityEditAccessibility: TObject;
     procedure UpdateInputFocus;
+    procedure SetInputFocusState(APanel: TPanel; AEdit: TEdit;
+      const AActive: Boolean);
     procedure ApplySaving(const ASaving: Boolean);
     procedure ApplyClearErrors;
     procedure ApplyFieldErrors(const ATitleError, APriorityError: string);
@@ -162,6 +168,17 @@ begin
   FTaskApi := nil;
   FExecutor := nil;
   FInitialized := False;
+  FButtonImages := TImageList.Create(Self);
+  UiInitIconImageList(FButtonImages, 16, UI_COLOR_TEXT);
+  btnClose.Font.Color := UI_COLOR_TEXT;
+  btnCancel.Font.Color := UI_COLOR_TEXT;
+  btnSave.Font.Style := [fsBold];
+  btnSave.Font.Color := UI_COLOR_TEXT;
+  btnSave.Images := FButtonImages;
+  btnSave.ImageIndex := UiIconImageIndex(ikCheck);
+  FTitleEditAccessibility := UiAttachEditAccessibility(edtTitle, 'Título');
+  FPriorityEditAccessibility := UiAttachEditAccessibility(edtPriority,
+    'Prioridade');
 end;
 
 procedure TTaskEntryForm.Initialize(const ATaskApi: ITaskApi;
@@ -178,6 +195,8 @@ end;
 procedure TTaskEntryForm.FormDestroy(Sender: TObject);
 begin
   Screen.Cursor := crDefault;
+  FreeAndNil(FTitleEditAccessibility);
+  FreeAndNil(FPriorityEditAccessibility);
   if FPresenter <> nil then
     FPresenter.Deactivate;
   FreeAndNil(FPresenter);
@@ -300,10 +319,25 @@ begin
   end;
 end;
 
+procedure TTaskEntryForm.SetInputFocusState(APanel: TPanel; AEdit: TEdit;
+  const AActive: Boolean);
+begin
+  if AActive then
+  begin
+    APanel.Color := UI_COLOR_PRIMARY_SOFT;
+    AEdit.Color := UI_COLOR_PRIMARY_SOFT;
+  end
+  else
+  begin
+    APanel.Color := clWhite;
+    AEdit.Color := clWhite;
+  end;
+end;
+
 procedure TTaskEntryForm.UpdateInputFocus;
 begin
-  pnlTitleInput.SetActive(edtTitle.Focused);
-  pnlPriorityInput.SetActive(edtPriority.Focused);
+  SetInputFocusState(pnlTitleInput, edtTitle, edtTitle.Focused);
+  SetInputFocusState(pnlPriorityInput, edtPriority, edtPriority.Focused);
 end;
 
 procedure TTaskEntryForm.ApplySaving(const ASaving: Boolean);

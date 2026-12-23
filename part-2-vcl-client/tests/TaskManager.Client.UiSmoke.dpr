@@ -226,20 +226,20 @@ begin
     AContext + ': accessible name matches Caption');
 end;
 
-procedure CheckFlatButtonsAccessible(AOwner: TComponent;
+procedure CheckNativeButtonsAccessible(AOwner: TComponent;
   const AContext: string);
 var
   I: Integer;
   LComponent: TComponent;
-  LButton: TFlatButton;
+  LButton: TButton;
   LAccessible: IAccessible;
 begin
   for I := 0 to AOwner.ComponentCount - 1 do
   begin
     LComponent := AOwner.Components[I];
-    if LComponent is TFlatButton then
+    if (LComponent is TButton) and TButton(LComponent).Visible then
     begin
-      LButton := TFlatButton(LComponent);
+      LButton := TButton(LComponent);
       if not LButton.HandleAllocated then
         LButton.HandleNeeded;
       LAccessible := GetAccessible(LButton);
@@ -376,8 +376,8 @@ begin
     LForm.Show;
     Application.ProcessMessages;
 
-    Check(LForm.edtTitle is TUiEdit, 'title field uses TUiEdit');
-    Check(LForm.edtPriority is TUiEdit, 'priority field uses TUiEdit');
+    Check(LForm.edtTitle is TEdit, 'title field uses native TEdit');
+    Check(LForm.edtPriority is TEdit, 'priority field uses native TEdit');
     Check(ContrastRatio(LForm.lblTitleHint.Font.Color, clWhite) >= 4.5,
       'title hint contrast >= 4.5:1');
     Check(ContrastRatio(LForm.lblPriorityHint.Font.Color, clWhite) >= 4.5,
@@ -535,7 +535,7 @@ begin
     LForm.Show;
     Application.ProcessMessages;
 
-    Check(LForm.sbStatus is TUiStatusBar, 'status bar uses themed control');
+    Check(LForm.sbStatus is TStatusBar, 'status bar uses native TStatusBar');
     Check(LForm.sbStatus.Color = UI_COLOR_TABLE_HEADER,
       'status bar uses theme surface color');
     Check(ContrastRatio(LForm.lblConnection.Font.Color, UI_COLOR_BG) >= 4.5,
@@ -679,7 +679,7 @@ begin
       'confirm dialog title');
     CheckAccessibleText(LForm.lblMessage, LForm.lblMessage.Caption,
       'confirm dialog message');
-    CheckFlatButtonsAccessible(LForm, 'TaskConfirmForm');
+    CheckNativeButtonsAccessible(LForm, 'TaskConfirmForm');
   finally
     LTimer.OnTimer := nil;
     LTimer.Free;
@@ -819,7 +819,7 @@ begin
     LListForm.Show;
     Application.ProcessMessages;
 
-    CheckFlatButtonsAccessible(LListForm, 'TaskListForm');
+    CheckNativeButtonsAccessible(LListForm, 'TaskListForm');
     Check(ContrastRatio(LListForm.lblSubtitle.Font.Color,
       LListForm.pnlHeader.Color) >= 4.5,
       'TaskListForm subtitle contrast >= 4.5:1 on real header background');
@@ -898,12 +898,14 @@ begin
     LEntryForm.Show;
     Application.ProcessMessages;
 
-    CheckFlatButtonsAccessible(LEntryForm, 'TaskEntryForm');
+    CheckNativeButtonsAccessible(LEntryForm, 'TaskEntryForm');
     LCloseAccessible := GetAccessible(LEntryForm.btnClose);
     Check(AccessibleRoleOf(LCloseAccessible) = ROLE_SYSTEM_PUSHBUTTON,
       'TaskEntryForm close button role');
+    Check(LEntryForm.btnClose.Caption = 'Fechar',
+      'TaskEntryForm close button uses native visible accessible caption');
     Check(AccessibleNameOf(LCloseAccessible) = 'Fechar',
-      'TaskEntryForm icon-only close button accessible name');
+      'TaskEntryForm close button accessible name');
     Check(ContrastRatio(LEntryForm.lblSubtitle.Font.Color,
       LEntryForm.pnlHeader.Color) >= 4.5,
       'TaskEntryForm subtitle contrast >= 4.5:1');
@@ -947,12 +949,14 @@ begin
     LStatsForm.Show;
     Application.ProcessMessages;
 
-    CheckFlatButtonsAccessible(LStatsForm, 'TaskStatisticsForm');
+    CheckNativeButtonsAccessible(LStatsForm, 'TaskStatisticsForm');
     LCloseAccessible := GetAccessible(LStatsForm.btnModalClose);
     Check(AccessibleRoleOf(LCloseAccessible) = ROLE_SYSTEM_PUSHBUTTON,
       'TaskStatisticsForm close button role');
+    Check(LStatsForm.btnModalClose.Caption = 'Fechar',
+      'TaskStatisticsForm close button uses native visible accessible caption');
     Check(AccessibleNameOf(LCloseAccessible) = 'Fechar',
-      'TaskStatisticsForm icon-only close button accessible name');
+      'TaskStatisticsForm close button accessible name');
     Check(ContrastRatio(LStatsForm.lblSubtitle.Font.Color,
       LStatsForm.pnlHeader.Color) >= 4.5,
       'TaskStatisticsForm subtitle contrast >= 4.5:1');
@@ -984,7 +988,7 @@ begin
   try
     LConfirmForm.Show;
     Application.ProcessMessages;
-    CheckFlatButtonsAccessible(LConfirmForm, 'TaskConfirmForm');
+    CheckNativeButtonsAccessible(LConfirmForm, 'TaskConfirmForm');
     LConfirmForm.lblTitle.Caption := 'Excluir tarefa';
     LConfirmForm.lblMessage.Caption :=
       'Excluir a tarefa #7 "Documentar"? Esta ação não pode ser desfeita.';

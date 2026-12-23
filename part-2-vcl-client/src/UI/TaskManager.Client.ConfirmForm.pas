@@ -20,24 +20,28 @@ uses
   Vcl.Forms,
   Vcl.ExtCtrls,
   Vcl.StdCtrls,
+  Vcl.ImgList,
   TaskManager.Client.Ui.Controls;
 
 type
   TTaskConfirmForm = class(TForm)
     pnlHeader: TPanel;
-    lblTitle: TUiText;
+    lblTitle: TStaticText;
     pnlBody: TPanel;
-    lblMessage: TUiText;
+    lblMessage: TStaticText;
     pnlButtons: TPanel;
     pnlDivider: TPanel;
-    btnCancel: TFlatButton;
-    btnConfirm: TFlatButton;
+    btnCancel: TButton;
+    btnConfirm: TButton;
+    procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
     procedure FormPaint(Sender: TObject);
     procedure btnCancelClick(Sender: TObject);
     procedure btnConfirmClick(Sender: TObject);
+  private
+    FButtonImages: TImageList;
   public
     function ConfirmDelete(const ATaskId: Integer;
       const ATitle: string): Boolean;
@@ -49,6 +53,16 @@ var
 implementation
 
 {$R *.dfm}
+
+procedure TTaskConfirmForm.FormCreate(Sender: TObject);
+begin
+  FButtonImages := TImageList.Create(Self);
+  UiInitIconImageList(FButtonImages, 16, UI_COLOR_TEXT);
+  btnCancel.Font.Color := UI_COLOR_TEXT;
+  btnConfirm.Font.Color := UI_COLOR_RED_TEXT;
+  btnConfirm.Images := FButtonImages;
+  btnConfirm.ImageIndex := UiIconImageIndex(ikTrash);
+end;
 
 function TTaskConfirmForm.ConfirmDelete(const ATaskId: Integer;
   const ATitle: string): Boolean;
