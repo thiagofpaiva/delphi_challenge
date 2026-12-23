@@ -59,15 +59,15 @@ Saídas de compilação ficam em `build/` dentro de cada parte (ignoradas pelo
 
 ## 2. Pré-requisitos
 
-| Requisito | Observação |
-| --- | --- |
-| Windows | Ambiente de desenvolvimento/execução das duas partes. |
-| Delphi / RAD Studio | Neste ambiente: compilador **Embarcadero Delphi 31.0** (instalação RAD Studio/BDS 18.0), com VCL, Indy, FireDAC e DUnitX. O `.groupproj` segue o formato de grupo do BDS 18.0 (`Default.Personality.12`). O backend usa **Horse 3.3.17** vendorizado em `part-1-delphi-service-sql\vendor\horse` e o cliente usa **RESTRequest4Delphi v4.0.34** vendorizado em `part-2-vcl-client\vendor\restrequest4delphi` (motor `RR4D_NETHTTP`; sem instalação Boss/internet no build). |
-| MSBuild / `dcc32` | Para build por linha de comando; o MSBuild usado neste ambiente está em `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe` e o Delphi em `C:\Program Files (x86)\Embarcadero\Studio\18.0`. |
-| SQL Server | Instância acessível (SQL Server 2022 neste ambiente). Autenticação integrada do Windows é o padrão; login SQL é opcional. |
-| ODBC Driver 17 for SQL Server | `ODBC Driver 17 for SQL Server` — 32 bits para executáveis Win32 e 64 bits para Win64. |
-| `sqlcmd` | Aplicar scripts SQL e executar verificações de integração/E2E. |
-| PowerShell | Scripts E2E (`verify-f01.ps1`, `verify-f04.ps1`, `verify-f02.ps1`) e comandos de build/execução. |
+| Requisito                     | Observação                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows                       | Ambiente de desenvolvimento/execução das duas partes.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Delphi / RAD Studio           | Neste ambiente: compilador **Embarcadero Delphi 31.0** (instalação RAD Studio/BDS 18.0), com VCL, Indy, FireDAC e DUnitX. O `.groupproj` segue o formato de grupo do BDS 18.0 (`Default.Personality.12`). O backend usa **Horse 3.3.17** vendorizado em `part-1-delphi-service-sql\vendor\horse` e o cliente usa **RESTRequest4Delphi v4.0.34** vendorizado em `part-2-vcl-client\vendor\restrequest4delphi` (motor `RR4D_NETHTTP`; sem instalação Boss/internet no build). |
+| MSBuild / `dcc32`             | Para build por linha de comando; o MSBuild usado neste ambiente está em `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe` e o Delphi em `C:\Program Files (x86)\Embarcadero\Studio\18.0`.                                                                                                                                                                                                                                      |
+| SQL Server                    | Instância acessível (SQL Server 2022 neste ambiente). Autenticação integrada do Windows é o padrão; login SQL é opcional.                                                                                                                                                                                                                                                                                                                                                   |
+| ODBC Driver 17 for SQL Server | `ODBC Driver 17 for SQL Server` — 32 bits para executáveis Win32 e 64 bits para Win64.                                                                                                                                                                                                                                                                                                                                                                                      |
+| `sqlcmd`                      | Aplicar scripts SQL e executar verificações de integração/E2E.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| PowerShell                    | Scripts E2E (`verify-f01.ps1`, `verify-f04.ps1`, `verify-f02.ps1`) e comandos de build/execução.                                                                                                                                                                                                                                                                                                                                                                            |
 
 O cliente VCL usa o **RESTRequest4Delphi v4.0.34** vendorizado (MIT, com
 `VERSION.md`, `LICENSE` e patches locais de compatibilidade/segurança em
@@ -158,12 +158,12 @@ Contrato HTTP/JSON completo (rotas, validação, erros):
 
 ### Tabela `dbo.Tasks`
 
-| Coluna | Tipo SQL | Regra |
-| --- | --- | --- |
-| `Id` | `INT IDENTITY(1,1)` | Chave primária; identidade estável gerada pelo SQL Server (`> 0`). |
-| `Title` | `NVARCHAR(200)` | Obrigatório; o serviço remove espaços externos; após `trim`, 1–200 caracteres e sem caracteres de controle (`U+0000`–`U+001F`). |
-| `Priority` | `INT` | Inteiro de 32 bits não negativo: `0` a `2147483647`; frações/expoentes/strings não são aceitos na API. |
-| `Status` | `VARCHAR(16)` | Somente `PENDING` ou `COMPLETED` (maiúsculas). Toda tarefa nova nasce `PENDING`. |
+| Coluna        | Tipo SQL              | Regra                                                                                                                                 |
+| ------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `Id`          | `INT IDENTITY(1,1)`   | Chave primária; identidade estável gerada pelo SQL Server (`> 0`).                                                                    |
+| `Title`       | `NVARCHAR(200)`       | Obrigatório; o serviço remove espaços externos; após `trim`, 1–200 caracteres e sem caracteres de controle (`U+0000`–`U+001F`).       |
+| `Priority`    | `INT`                 | Inteiro de 32 bits não negativo: `0` a `2147483647`; frações/expoentes/strings não são aceitos na API.                                |
+| `Status`      | `VARCHAR(16)`         | Somente `PENDING` ou `COMPLETED` (maiúsculas). Toda tarefa nova nasce `PENDING`.                                                      |
 | `CompletedAt` | `DATETIME2(7)` `NULL` | UTC da transição mais recente para `COMPLETED` (`SYSUTCDATETIME()`); `NULL` quando `PENDING`; gerenciado exclusivamente pelo serviço. |
 
 Constraints: `PK_Tasks`, `CK_Tasks_Title_NotBlank` (`LEN(LTRIM(RTRIM(Title))) > 0`),
@@ -194,14 +194,14 @@ UTF-8; `POST`/`PATCH` exigem `Content-Type: application/json`; `X-API-Key` é
 opcional conforme configuração do serviço; `GET /api/v1/statistics` pertence à
 F04.
 
-| Método | Rota | Sucesso | Descrição |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/tasks` | `200` | Lista todas as tarefas ordenadas por `id`. |
-| `POST` | `/api/v1/tasks` | `201` | Cria tarefa (`title`, `priority`); retorna a tarefa `PENDING`. |
-| `GET` | `/api/v1/tasks/{id}` | `200` | Consulta uma tarefa; `404` se não existir. |
-| `PATCH` | `/api/v1/tasks/{id}/status` | `200` | Altera status (`PENDING`/`COMPLETED`). |
-| `DELETE` | `/api/v1/tasks/{id}` | `204` | Remove fisicamente a tarefa; `404` se não existir. |
-| `GET` | `/api/v1/statistics` | `200` | `totalTasks`, `averagePendingPriority` (número ou `null`), `recentlyCompletedLast7Days`. |
+| Método   | Rota                        | Sucesso | Descrição                                                                                |
+| -------- | --------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `GET`    | `/api/v1/tasks`             | `200`   | Lista todas as tarefas ordenadas por `id`.                                               |
+| `POST`   | `/api/v1/tasks`             | `201`   | Cria tarefa (`title`, `priority`); retorna a tarefa `PENDING`.                           |
+| `GET`    | `/api/v1/tasks/{id}`        | `200`   | Consulta uma tarefa; `404` se não existir.                                               |
+| `PATCH`  | `/api/v1/tasks/{id}/status` | `200`   | Altera status (`PENDING`/`COMPLETED`).                                                   |
+| `DELETE` | `/api/v1/tasks/{id}`        | `204`   | Remove fisicamente a tarefa; `404` se não existir.                                       |
+| `GET`    | `/api/v1/statistics`        | `200`   | `totalTasks`, `averagePendingPriority` (número ou `null`), `recentlyCompletedLast7Days`. |
 
 Códigos de erro JSON documentados da API incluem `400 INVALID_JSON`/`VALIDATION_ERROR`,
 `401 UNAUTHORIZED`, `404 NOT_FOUND`, `405 METHOD_NOT_ALLOWED`,
@@ -221,34 +221,34 @@ expõem senha nem chave.
 
 Referência completa: [`part-1-delphi-service-sql/docs/SECURITY_AND_CONFIGURATION.md`](part-1-delphi-service-sql/docs/SECURITY_AND_CONFIGURATION.md).
 
-| Variável | Padrão | Sensível? | Descrição |
-| --- | --- | --- | --- |
-| `TASK_LISTEN_HOST` | `127.0.0.1` | Não | Endereço de escuta; loopback por padrão. |
-| `TASK_LISTEN_PORT` | `8080` | Não | Porta HTTP (`1`–`65535`). |
-| `TASK_HTTP_READ_TIMEOUT_SECONDS` | `10` | Não | Timeout de leitura de socket do Horse/Indy (`1`–`120` s; pode encerrar a conexão sem JSON `408`). |
-| `TASK_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | Não | Validado na configuração (`1`–`120` s); não aplicado pelo provider Horse 3.3.17 Console/Indy. |
-| `TASK_HTTP_MAX_CONNECTIONS` | `64` | Não | Limite de conexões do Horse/Indy (`1`–`1024`; excedente encerrado no provider sem JSON `503`). |
-| `TASK_DB_SERVER` | `localhost` | Não | Servidor/instância SQL Server; com autenticação integrada use `localhost` (não `127.0.0.1`, que falha no SSPI neste ambiente). |
-| `TASK_DB_DATABASE` | `delphi_challenge` | Não | Nome do banco de dados. |
-| `TASK_DB_USER` | vazio | Não | Usuário SQL; vazio = autenticação integrada do Windows. |
-| `TASK_DB_PASSWORD` | vazio | **Sim** | Senha do login SQL, somente via ambiente quando `TASK_DB_USER` for definido. |
-| `TASK_DB_ODBC_DRIVER` | `ODBC Driver 17 for SQL Server` | Não | Driver ODBC (bits conforme executável). |
-| `TASK_DB_ENCRYPT` | `true` | Não | Criptografia TLS na conexão ODBC com o SQL Server. |
-| `TASK_DB_TRUST_SERVER_CERTIFICATE` | `true` | Não | Aceita certificado autoassinado; em produção use `false` com certificado confiável. |
-| `TASK_DB_LOGIN_TIMEOUT_SECONDS` | `10` | Não | Timeout de login/conexão (`1`–`120`). |
-| `TASK_DB_COMMAND_TIMEOUT_SECONDS` | `15` | Não | Timeout de comandos SQL (`1`–`300`). |
-| `TASK_API_KEY` | vazio | **Sim** | Chave compartilhada opcional; quando definida, exige `X-API-Key` em todas as requisições. Vazio desabilita autenticação (modo local). |
+| Variável                           | Padrão                          | Sensível? | Descrição                                                                                                                             |
+| ---------------------------------- | ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `TASK_LISTEN_HOST`                 | `127.0.0.1`                     | Não       | Endereço de escuta; loopback por padrão.                                                                                              |
+| `TASK_LISTEN_PORT`                 | `8080`                          | Não       | Porta HTTP (`1`–`65535`).                                                                                                             |
+| `TASK_HTTP_READ_TIMEOUT_SECONDS`   | `10`                            | Não       | Timeout de leitura de socket do Horse/Indy (`1`–`120` s; pode encerrar a conexão sem JSON `408`).                                     |
+| `TASK_HTTP_WRITE_TIMEOUT_SECONDS`  | `10`                            | Não       | Validado na configuração (`1`–`120` s); não aplicado pelo provider Horse 3.3.17 Console/Indy.                                         |
+| `TASK_HTTP_MAX_CONNECTIONS`        | `64`                            | Não       | Limite de conexões do Horse/Indy (`1`–`1024`; excedente encerrado no provider sem JSON `503`).                                        |
+| `TASK_DB_SERVER`                   | `localhost`                     | Não       | Servidor/instância SQL Server; com autenticação integrada use `localhost` (não `127.0.0.1`, que falha no SSPI neste ambiente).        |
+| `TASK_DB_DATABASE`                 | `delphi_challenge`              | Não       | Nome do banco de dados.                                                                                                               |
+| `TASK_DB_USER`                     | vazio                           | Não       | Usuário SQL; vazio = autenticação integrada do Windows.                                                                               |
+| `TASK_DB_PASSWORD`                 | vazio                           | **Sim**   | Senha do login SQL, somente via ambiente quando `TASK_DB_USER` for definido.                                                          |
+| `TASK_DB_ODBC_DRIVER`              | `ODBC Driver 17 for SQL Server` | Não       | Driver ODBC (bits conforme executável).                                                                                               |
+| `TASK_DB_ENCRYPT`                  | `true`                          | Não       | Criptografia TLS na conexão ODBC com o SQL Server.                                                                                    |
+| `TASK_DB_TRUST_SERVER_CERTIFICATE` | `true`                          | Não       | Aceita certificado autoassinado; em produção use `false` com certificado confiável.                                                   |
+| `TASK_DB_LOGIN_TIMEOUT_SECONDS`    | `10`                            | Não       | Timeout de login/conexão (`1`–`120`).                                                                                                 |
+| `TASK_DB_COMMAND_TIMEOUT_SECONDS`  | `15`                            | Não       | Timeout de comandos SQL (`1`–`300`).                                                                                                  |
+| `TASK_API_KEY`                     | vazio                           | **Sim**   | Chave compartilhada opcional; quando definida, exige `X-API-Key` em todas as requisições. Vazio desabilita autenticação (modo local). |
 
 ### Cliente VCL (Parte 2)
 
 Referência completa: [`part-2-vcl-client/docs/CONFIGURATION_AND_SECURITY.md`](part-2-vcl-client/docs/CONFIGURATION_AND_SECURITY.md).
 
-| Variável | Padrão | Sensível? | Descrição |
-| --- | --- | --- | --- |
-| `TASK_CLIENT_BASE_URL` | `http://127.0.0.1:8080/api/v1` | Não | URL base completa da API; deve terminar em `/api/v1`, sem usuário/senha, query ou fragmento. `http://` é aceito somente para loopback (`localhost`, `127.0.0.0/8`, `::1`); hosts remotos exigem `https://`. |
-| `TASK_CLIENT_API_KEY` | vazio | **Sim** | Chave enviada em `X-API-Key`; quando o serviço usa `TASK_API_KEY`, o cliente deve ser configurado com o mesmo valor. Nunca é exibida/logada. |
-| `TASK_CLIENT_CONNECT_TIMEOUT_MS` | `5000` | Não | Timeout de conexão (`100`–`120000` ms). |
-| `TASK_CLIENT_RESPONSE_TIMEOUT_MS` | `10000` | Não | Timeout de resposta (`100`–`120000` ms). |
+| Variável                          | Padrão                         | Sensível? | Descrição                                                                                                                                                                                                   |
+| --------------------------------- | ------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TASK_CLIENT_BASE_URL`            | `http://127.0.0.1:8080/api/v1` | Não       | URL base completa da API; deve terminar em `/api/v1`, sem usuário/senha, query ou fragmento. `http://` é aceito somente para loopback (`localhost`, `127.0.0.0/8`, `::1`); hosts remotos exigem `https://`. |
+| `TASK_CLIENT_API_KEY`             | vazio                          | **Sim**   | Chave enviada em `X-API-Key`; quando o serviço usa `TASK_API_KEY`, o cliente deve ser configurado com o mesmo valor. Nunca é exibida/logada.                                                                |
+| `TASK_CLIENT_CONNECT_TIMEOUT_MS`  | `5000`                         | Não       | Timeout de conexão (`100`–`120000` ms).                                                                                                                                                                     |
+| `TASK_CLIENT_RESPONSE_TIMEOUT_MS` | `10000`                        | Não       | Timeout de resposta (`100`–`120000` ms).                                                                                                                                                                    |
 
 ### Segurança de comunicação (resumo)
 
@@ -353,9 +353,9 @@ Operação da interface:
   retry e retorno à lista atualizada somente após confirmação; `Enter` salva,
   `Esc` cancela; status inicial sempre `PENDING`.
 - **F03 (tarefa selecionada):** `Concluir tarefa`, `Reabrir tarefa`, `Excluir
-  tarefa` (ou `Delete`) com confirmação modal; refresh após sucesso; falha
+tarefa` (ou `Delete`) com confirmação modal; refresh após sucesso; falha
   mantém a lista com banner recuperável (`Tentar novamente` e `Atualizar
-  lista`), tarefa inexistente (`404`) orienta atualizar a lista.
+lista`), tarefa inexistente (`404`) orienta atualizar a lista.
 - **F04 (`Ver estatísticas`):** abre a view modal que consulta o serviço no
   momento da abertura/retry e mostra total de tarefas, prioridade média
   (número ou **Indisponível (não há tarefas pendentes)** para `null`) e
@@ -428,7 +428,7 @@ Critérios de verificação e evidências obtidas neste ambiente (Delphi 31.0/BD
 18.0, Windows):
 
 - **Estrutura:** `TaskManager.groupproj` é XML válido; os dois `<Projects
-  Include="...">` usam caminhos relativos à raiz, existem e apontam para os
+Include="...">` usam caminhos relativos à raiz, existem e apontam para os
   `.dproj` corretos (GUIDs conferidos).
 - **Build:** pelo grupo, `TaskManager.groupproj /t:Build` em **Win32 Debug** e
   **Release** compilou os dois projetos com saída `0` (via
@@ -475,16 +475,16 @@ Critérios de verificação e evidências obtidas neste ambiente (Delphi 31.0/BD
 
 Mapa de critérios:
 
-| Critério | Onde atender/verificar |
-| --- | --- |
-| `AC-F05-001` | `TaskManager.groupproj` na raiz referencia `part-1-delphi-service-sql\src\TaskManager.Service.dproj` e `part-2-vcl-client\src\TaskManager.Client.dproj`; abrir no IDE/build pelo grupo. |
-| `AC-F05-002` | Este README (estrutura de dados na seção 4, pré-requisitos na 2, configuração segura na 5, setup/execução nas 6–7, testes na 8) e documentos referenciados das partes; sem segredos. |
-| `IAC-J04-001` | Checklist da seção 9 e scripts/testes das seções 8.1/8.2 executados com serviço + SQL Server + cliente reais em banco de teste isolado. |
+| Critério      | Onde atender/verificar                                                                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AC-F05-001`  | `TaskManager.groupproj` na raiz referencia `part-1-delphi-service-sql\src\TaskManager.Service.dproj` e `part-2-vcl-client\src\TaskManager.Client.dproj`; abrir no IDE/build pelo grupo. |
+| `AC-F05-002`  | Este README (estrutura de dados na seção 4, pré-requisitos na 2, configuração segura na 5, setup/execução nas 6–7, testes na 8) e documentos referenciados das partes; sem segredos.    |
+| `IAC-J04-001` | Checklist da seção 9 e scripts/testes das seções 8.1/8.2 executados com serviço + SQL Server + cliente reais em banco de teste isolado.                                                 |
 
 ## 10. Limitações e cuidados conhecidos
 
 - **Janela de banco de testes:** os scripts E2E executam `TRUNCATE TABLE
-  dbo.Tasks` no banco de teste informado; use banco dedicado
+dbo.Tasks` no banco de teste informado; use banco dedicado
   (`delphi_challenge_test`) e coordene com outros desenvolvedores/testadores
   antes de rodar enquanto o backend estiver em edição. Nunca aponte os scripts
   para `delphi_challenge`: as guardas rodam antes de qualquer SQL —
@@ -515,7 +515,27 @@ Mapa de critérios:
   de rede são exibidas com recuperação explícita e não substituídas por dados
   locais.
 
-## 11. Documentos de referência
+## 11. Uso de IA e LLM no desenvolvimento
+
+Vivemos em uma era onde o desenvolvimento de Software está extremamente acelerado e o uso de IA/LLMs para desenvolvimento de software parece não ter volta, sendo o novo padrão de mercado, e todos estamos nos adaptando a este já não tão novo cenário.
+
+Dito isso, esse projeto foi desenvolvido com apoio de IA e desenvolvimento em modo agêntico. Os agentes utilizados foram:
+
+| Agente                   | Responsabilidades                                                       | LLM Utilizada     |
+| ------------------------ | ----------------------------------------------------------------------- | ----------------- |
+| Orquestrador             | Orquestrar o fluxo de trabalho, conversando com todos os outros agentes | GPT 6.1 Terra     |
+| Delphi Backend Developer | Responsável por toda a parte de backend (parte 1)                       | Deepseek 4.1 1214 |
+| Delphi VCL Developer     | Responsável por toda a parte de frontend (parte 2)                      | Deepseek 4.1 1214 |
+| Delphi Tester            | Responsável por toda a parte de testes (fullstack)                      | GLM 5.3           |
+| Git Agent                | Responsável por commits e abertura de PRs                               | Deepseek 4.1 1214 |
+
+Durante o desenvolvimento, toda a comunicação foi centralizada apenas com o orquestrador, que entendia as orientações e as repassava a seus agentes. Após o processamento, o status era comunicado de volta ao orquestrador, que conhecia todo o ciclo do desenvolvimento. Por isso o orquestrador precisa ser uma LLM com benchmark alto, e os desenvolvedores nem tanto, pois já recebem o trabalho bem explicado.
+
+Foi utilizada também a técnica de PRD (Product Requirements Document), centralizando todos os requisitos do projeto do início ao fim. O desenvolvimento foi baseado no padrão RPI (Research - Plan - Implement), onde é feito uma pesquisa preliminar para determinar a melhor abordagem para resolver o problema, planeja-se e então executa a implementação.
+
+Muito importante salientar que na minha opinião (Thiago), a IA é uma ferramenta de apoio fenomenal, mas precisa de um piloto apto a conduzí-la. Todo o código feito foi revisado antes de commits e PRs. Sou a favor do uso com responsabilidade.
+
+## 12. Documentos de referência
 
 - [`docs/PROJECT_PRD.md`](docs/PROJECT_PRD.md) — requisitos, jornadas e
   critérios de aceite.
