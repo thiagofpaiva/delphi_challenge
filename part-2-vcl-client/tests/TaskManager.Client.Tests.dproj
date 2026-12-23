@@ -27,7 +27,8 @@
         <SanitizedProjectName>TaskManager.Client.Tests</SanitizedProjectName>
         <DCC_DcuOutput>..\build\$(Platform)\$(Config)\tests\dcu</DCC_DcuOutput>
         <DCC_ExeOutput>..\build\$(Platform)\$(Config)\tests\bin</DCC_ExeOutput>
-        <DCC_UnitSearchPath>..\src\Domain;..\src\Application;..\src\Infrastructure;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\src\Domain;..\src\Application;..\src\Infrastructure;..\vendor\restrequest4delphi\src;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_Define>RR4D_NETHTTP;$(DCC_Define)</DCC_Define>
         <DCC_Namespace>System;Xml;Data;Soap;Web;$(DCC_Namespace)</DCC_Namespace>
         <Manifest_File>None</Manifest_File>
         <DCC_ImageBase>00400000</DCC_ImageBase>
@@ -60,6 +61,7 @@
         <DCCReference Include="TaskManager.Client.Tests.Presenters.pas"/>
         <DCCReference Include="TaskManager.Client.Tests.Statistics.pas"/>
         <DCCReference Include="TaskManager.Client.Tests.Async.pas"/>
+        <DCCReference Include="TaskManager.Client.Tests.Transport.pas"/>
         <DCCReference Include="..\src\Domain\TaskManager.Client.Types.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Client.Ports.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Client.Validation.pas"/>

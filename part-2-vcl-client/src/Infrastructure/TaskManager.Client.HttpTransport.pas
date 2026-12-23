@@ -1,11 +1,12 @@
 ﻿/// <summary>
-///   HTTP transport adapter built on the native Delphi System.Net.HttpClient
-///   (WinHTTP on Windows). Each request creates its own THTTPClient instance,
-///   so the transport can be used safely from worker threads. WinHTTP performs
-///   normal TLS certificate validation against the Windows certificate store;
-///   this unit never installs a callback that accepts invalid certificates and
-///   never follows redirects (so headers such as X-API-Key are not forwarded
-///   to another host).
+///   HTTP transport adapter built on the vendored RESTRequest4Delphi library
+///   (TRequest/IResponse API, RR4D_NETHTTP engine). The NetHTTP engine uses
+///   Delphi's TNetHTTPClient/THTTPClient stack (WinHTTP/Schannel on Windows),
+///   so TLS certificate validation remains native and no OpenSSL DLL is needed.
+///   Each Send creates its own request/client instance, so the transport can be
+///   used safely from worker threads. The vendored engine copy disables
+///   redirects and cookies and keeps the platform certificate validation; this
+///   unit never installs a callback that accepts invalid certificates.
 /// </summary>
 unit TaskManager.Client.HttpTransport;
 
@@ -13,7 +14,6 @@ interface
 
 uses
   System.SysUtils,
-  System.Net.URLClient,
   TaskManager.Client.Config,
   TaskManager.Client.Ports;
 
@@ -39,8 +39,6 @@ type
   THttpTransport = class(TInterfacedObject, IHttpTransport)
   private
     FSettings: TClientSettings;
-    function BuildUrl(const APath: string): string;
-    function BuildHeaders(const AHasBody: Boolean): TNetHeaders;
   public
     constructor Create(const ASettings: TClientSettings);
     function Send(const AMethod, APath,
@@ -50,15 +48,34 @@ type
 implementation
 
 uses
-  System.Classes,
-  System.Net.HttpClient;
+  System.Net.HttpClient,
+  System.Net.URLClient,
+  RESTRequest4D;
 
 const
   JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+  ACCEPT_CONTENT_TYPE = 'application/json';
 
 function MakeTransportError(const AMessage: string): ETaskApiTransportException;
 begin
   Result := ETaskApiTransportException.Create(AMessage, 'TRANSPORT_ERROR', 0);
+end;
+
+function IsTlsFailureMessage(const AMessage: string): Boolean;
+var
+  LText: string;
+begin
+  LText := LowerCase(AMessage);
+  Result := (Pos('certificate', LText) > 0) or
+    (Pos('certificado', LText) > 0) or
+    (Pos('ssl/tls', LText) > 0) or
+    (Pos('tls handshake', LText) > 0) or
+    (Pos('tls negotiation', LText) > 0) or
+    (Pos('tls connection', LText) > 0) or
+    (Pos('ssl handshake', LText) > 0) or
+    (Pos('ssl connection', LText) > 0) or
+    (Pos('schannel', LText) > 0) or
+    (Pos('trust relationship', LText) > 0);
 end;
 
 { THttpTransport }
@@ -69,107 +86,83 @@ begin
   FSettings := ASettings;
 end;
 
-function THttpTransport.BuildUrl(const APath: string): string;
-begin
-  if (APath = '') or (APath[1] = '/') then
-    Result := FSettings.BaseUrl + APath
-  else
-    Result := FSettings.BaseUrl + '/' + APath;
-end;
-
-function THttpTransport.BuildHeaders(const AHasBody: Boolean): TNetHeaders;
-var
-  LCount: Integer;
-
-  procedure Append(const AName, AValue: string);
-  begin
-    SetLength(Result, LCount + 1);
-    Result[LCount].Name := AName;
-    Result[LCount].Value := AValue;
-    Inc(LCount);
-  end;
-
-begin
-  Result := nil;
-  LCount := 0;
-  Append('Accept', 'application/json');
-  if FSettings.ApiKey <> '' then
-    Append('X-API-Key', FSettings.ApiKey);
-  if AHasBody then
-    Append('Content-Type', JSON_CONTENT_TYPE);
-end;
-
 function THttpTransport.Send(const AMethod, APath,
   AJsonBody: string): THttpTransportResponse;
 var
-  LClient: THTTPClient;
-  LResponse: IHTTPResponse;
-  LHeaders: TNetHeaders;
-  LSource: TMemoryStream;
-  LBytes: TBytes;
-  LUrl: string;
-  LHasBody: Boolean;
+  LRequest: IRequest;
+  LResponse: IResponse;
   LMethod: string;
+  LHasBody: Boolean;
 begin
   LMethod := UpperCase(Trim(AMethod));
-  LUrl := BuildUrl(APath);
+  if (LMethod <> 'GET') and (LMethod <> 'DELETE') and (LMethod <> 'POST') and
+    (LMethod <> 'PATCH') then
+    raise ETaskApiException.Create(
+      'Método HTTP não suportado pelo cliente: ' + LMethod,
+      'UNSUPPORTED_HTTP_METHOD', 0);
+
   LHasBody := AJsonBody <> '';
-  LHeaders := BuildHeaders(LHasBody);
-  LClient := THTTPClient.Create;
-  LSource := nil;
   try
-    LClient.ConnectionTimeout := FSettings.ConnectTimeoutMs;
-    LClient.ResponseTimeout := FSettings.ResponseTimeoutMs;
-    LClient.HandleRedirects := False;
-    LClient.AllowCookies := False;
-    try
-      if LMethod = 'GET' then
-        LResponse := LClient.Get(LUrl, nil, LHeaders)
-      else if LMethod = 'DELETE' then
-        LResponse := LClient.Delete(LUrl, nil, LHeaders)
-      else
-      begin
-        LSource := TMemoryStream.Create;
-        if LHasBody then
-        begin
-          LBytes := TEncoding.UTF8.GetBytes(AJsonBody);
-          if Length(LBytes) > 0 then
-            LSource.WriteBuffer(LBytes[0], Length(LBytes));
-          LSource.Position := 0;
-        end;
-        if LMethod = 'POST' then
-          LResponse := LClient.Post(LUrl, LSource, nil, LHeaders)
-        else if LMethod = 'PATCH' then
-          LResponse := LClient.Patch(LUrl, LSource, nil, LHeaders)
-        else
-          raise ETaskApiException.Create(
-            'Método HTTP não suportado pelo cliente: ' + LMethod,
-            'UNSUPPORTED_HTTP_METHOD', 0);
-      end;
-    except
-      on E: ETaskApiException do
-        raise;
-      on E: ENetHTTPCertificateException do
+    LRequest := TRequest.New
+      .BaseURL(FSettings.BaseUrl)
+      .Resource(APath)
+      .Accept(ACCEPT_CONTENT_TYPE)
+      .Timeout(FSettings.ResponseTimeoutMs)
+      .ConnectionTimeout(FSettings.ConnectTimeoutMs);
+    if FSettings.ApiKey <> '' then
+      LRequest.AddHeader('X-API-Key', FSettings.ApiKey);
+    if LHasBody then
+    begin
+      LRequest.ContentType(JSON_CONTENT_TYPE);
+      LRequest.AddBody(AJsonBody);
+    end;
+
+    if LMethod = 'GET' then
+      LResponse := LRequest.Get
+    else if LMethod = 'DELETE' then
+      LResponse := LRequest.Delete
+    else if LMethod = 'POST' then
+      LResponse := LRequest.Post
+    else
+      LResponse := LRequest.Patch;
+  except
+    on E: ETaskApiException do
+      raise;
+    on E: ENetHTTPCertificateException do
+      raise MakeTransportError(
+        'Falha na validação do certificado TLS do serviço em ' +
+        FSettings.BaseUrl + '. Verifique o certificado do servidor/proxy.');
+    on E: ENetHTTPClientException do
+    begin
+      if IsTlsFailureMessage(E.Message) then
         raise MakeTransportError(
           'Falha na validação do certificado TLS do serviço em ' +
           FSettings.BaseUrl + '. Verifique o certificado do servidor/proxy.');
-      on E: ENetException do
-        raise MakeTransportError(
-          'Serviço indisponível: não foi possível comunicar com ' +
-          FSettings.BaseUrl + '. Verifique se o serviço está em execução e ' +
-          'tente novamente. Detalhe: ' + E.Message);
-      on E: Exception do
-        raise MakeTransportError(
-          'Serviço indisponível: falha ao comunicar com ' + FSettings.BaseUrl +
-          '. Verifique se o serviço está em execução e tente novamente. ' +
-          'Detalhe: ' + E.Message);
+      raise MakeTransportError(
+        'Serviço indisponível: não foi possível comunicar com ' +
+        FSettings.BaseUrl + '. Verifique se o serviço está em execução e ' +
+        'tente novamente. Detalhe: ' + E.Message);
     end;
-    Result.StatusCode := LResponse.StatusCode;
-    Result.Body := LResponse.ContentAsString(TEncoding.UTF8);
-  finally
-    LSource.Free;
-    LClient.Free;
+    on E: ENetException do
+      raise MakeTransportError(
+        'Serviço indisponível: não foi possível comunicar com ' +
+        FSettings.BaseUrl + '. Verifique se o serviço está em execução e ' +
+        'tente novamente. Detalhe: ' + E.Message);
+    on E: Exception do
+      raise MakeTransportError(
+        'Serviço indisponível: falha ao comunicar com ' + FSettings.BaseUrl +
+        '. Verifique se o serviço está em execução e tente novamente. ' +
+        'Detalhe: ' + E.Message);
   end;
+
+  if LResponse = nil then
+    raise MakeTransportError(
+      'Serviço indisponível: o cliente REST não retornou resposta de ' +
+      FSettings.BaseUrl + '. Verifique se o serviço está em execução e ' +
+      'tente novamente.');
+
+  Result.StatusCode := LResponse.StatusCode;
+  Result.Body := LResponse.Content;
 end;
 
 end.

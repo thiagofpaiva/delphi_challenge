@@ -27,11 +27,28 @@ explicando o problema (sem ecoar o valor da chave) e encerra com código `1`.
   (`localhost`, `127.0.0.0/8` e `::1`). Esse é o modo padrão para executar o
   serviço e o cliente na mesma máquina (`http://127.0.0.1:8080/api/v1`).
 - **HTTPS remoto:** qualquer host fora de loopback exige `https://`. A
-  validação TLS é delegada ao `System.Net.HttpClient`/WinHTTP, que usa a
-  cadeia de certificados do repositório do Windows (Schannel). O cliente não
-  instala callback para aceitar certificados inválidos nem desabilita a
-  validação, e não segue redirecionamentos HTTP (evitando encaminhar
-  `X-API-Key` para outro host).
+  validação TLS é delegada ao `TNetHTTPClient`/`THTTPClient` do Delphi
+  (`System.Net.HttpClient`/WinHTTP/Schannel), que usa a cadeia de certificados
+  do repositório do Windows (Schannel). O cliente não instala callback para
+  aceitar certificados inválidos nem desabilita a validação, não usa cookies e
+  não segue redirecionamentos HTTP (evitando encaminhar `X-API-Key` para outro
+  host).
+- **Biblioteca e motor:** todas as chamadas usam `TRequest`/`IResponse` do
+  **RESTRequest4Delphi v4.0.34** vendorizado em
+  `part-2-vcl-client/vendor/restrequest4delphi` (MIT, sem Boss/internet no
+  build). O define do projeto é `RR4D_NETHTTP`, escolhido por usar
+  `TNetHTTPClient`/`THTTPClient` (WinHTTP/Schannel, sem OpenSSL) e permitir
+  timeouts separados (`ConnectionTimeout`/`ResponseTimeout`), cabeçalhos
+  customizados e desativação de redirect/cookies. O upstream `v4.0.34` compila
+  em Delphi 10.1 Berlin com o motor padrão, mas seu adaptador NetHTTP usa APIs
+  mais novas de `TNetHTTPClient` e aceitava qualquer certificado/seguia
+  redirect por padrão; os patches locais mínimos de compatibilidade Berlin e
+  segurança aplicados ao vendor estão detalhados em
+  `vendor/restrequest4delphi/VERSION.md`. O motor padrão REST.Client foi
+  descartado porque no Berlin o `IRequest` do RR4D não expõe timeouts
+  separados nem desativação de redirect. Os timeouts são mapeados para
+  `ResponseTimeout`/`ConnectionTimeout` do `TNetHTTPClient`; o corte temporal
+  efetivo depende do WinHTTP/Schannel do Windows.
 - **Chave de API:** recomendada apenas sobre HTTPS em ambientes
   compartilhados. Caracteres de controle (CR/LF etc.) são recusados na
   configuração para impedir injeção de cabeçalho. A chave não é exibida na
@@ -89,9 +106,15 @@ $env:TASK_CLIENT_API_KEY = '<chave-fornecida-pelo-ambiente>'
   caracteres de controle da chave; `TClientSettings.DescribeSafe` nunca inclui
   o valor da chave (coberto por teste unitário e pelo E2E, que gera uma chave
   efêmera em memória e verifica que ela não aparece na saída do serviço).
-- `TaskManager.Client.HttpTransport` cria um `THTTPClient` por requisição,
-  configura timeouts, desabilita cookies e redirecionamentos e só adiciona
-  `X-API-Key` quando a chave está configurada.
+- `TaskManager.Client.HttpTransport` cria um `TRequest` (`RESTRequest4Delphi`,
+  motor `RR4D_NETHTTP`) por chamada, configura `Timeout` de resposta e
+  `ConnectionTimeout` de conexão, envia `Accept: application/json`,
+  `Content-Type: application/json; charset=utf-8` somente em corpos,
+  `X-API-Key` somente quando a chave está configurada e mapeia erros
+  (`ENetHTTPClientException`/`ENetException`) para mensagens seguras sem expor a
+  chave. O adaptador NetHTTP vendorizado mantém `HandleRedirects=False`,
+  `AllowCookies=False` e a validação TLS nativa; não usa `OnValidateServerCertificate`
+  para aceitar certificados inválidos.
 - `TaskManager.Client.TaskApiClient` valida o formato das respostas JSON,
   confere se `PATCH /tasks/{id}/status` retornou o mesmo id/status solicitados,
   converte erros documentados (`VALIDATION_ERROR`, `UNAUTHORIZED`,

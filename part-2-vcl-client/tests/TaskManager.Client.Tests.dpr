@@ -12,7 +12,8 @@ uses
   TaskManager.Client.Tests.Api,
   TaskManager.Client.Tests.Presenters,
   TaskManager.Client.Tests.Statistics,
-  TaskManager.Client.Tests.Async;
+  TaskManager.Client.Tests.Async,
+  TaskManager.Client.Tests.Transport;
 
 var
   LRunner: ITestRunner;

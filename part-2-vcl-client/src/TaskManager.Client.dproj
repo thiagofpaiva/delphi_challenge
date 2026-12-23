@@ -27,7 +27,8 @@
         <SanitizedProjectName>TaskManager.Client</SanitizedProjectName>
         <DCC_DcuOutput>..\build\$(Platform)\$(Config)\dcu</DCC_DcuOutput>
         <DCC_ExeOutput>..\build\$(Platform)\$(Config)\bin</DCC_ExeOutput>
-        <DCC_UnitSearchPath>Domain;Application;Infrastructure;UI;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>Domain;Application;Infrastructure;UI;..\vendor\restrequest4delphi\src;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_Define>RR4D_NETHTTP;$(DCC_Define)</DCC_Define>
         <DCC_Namespace>System;Xml;Data;Soap;Web;Vcl;$(DCC_Namespace)</DCC_Namespace>
         <Manifest_File>None</Manifest_File>
         <DCC_ImageBase>00400000</DCC_ImageBase>

@@ -48,6 +48,7 @@ execução, testes e checklist de avaliação (`AC-F05-002`, `IAC-J04-001`).
 │   └── README.md
 └── part-2-vcl-client/
     ├── src/                           # TaskManager.Client.dpr/.dproj, forms e unidades
+    ├── vendor/restrequest4delphi/     # RESTRequest4Delphi v4.0.34 vendorizado (MIT) + VERSION/LICENSE
     ├── tests/                         # DUnitX, UI smoke, integração e e2e/verify-f02.ps1
     ├── docs/CONFIGURATION_AND_SECURITY.md
     └── README.md
@@ -61,16 +62,19 @@ Saídas de compilação ficam em `build/` dentro de cada parte (ignoradas pelo
 | Requisito | Observação |
 | --- | --- |
 | Windows | Ambiente de desenvolvimento/execução das duas partes. |
-| Delphi / RAD Studio | Neste ambiente: compilador **Embarcadero Delphi 31.0** (instalação RAD Studio/BDS 18.0), com VCL, Indy, FireDAC e DUnitX. O `.groupproj` segue o formato de grupo do BDS 18.0 (`Default.Personality.12`). O backend usa **Horse 3.3.17** vendorizado em `part-1-delphi-service-sql\vendor\horse` (sem instalação Boss/internet no build). |
+| Delphi / RAD Studio | Neste ambiente: compilador **Embarcadero Delphi 31.0** (instalação RAD Studio/BDS 18.0), com VCL, Indy, FireDAC e DUnitX. O `.groupproj` segue o formato de grupo do BDS 18.0 (`Default.Personality.12`). O backend usa **Horse 3.3.17** vendorizado em `part-1-delphi-service-sql\vendor\horse` e o cliente usa **RESTRequest4Delphi v4.0.34** vendorizado em `part-2-vcl-client\vendor\restrequest4delphi` (motor `RR4D_NETHTTP`; sem instalação Boss/internet no build). |
 | MSBuild / `dcc32` | Para build por linha de comando; o MSBuild usado neste ambiente está em `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe` e o Delphi em `C:\Program Files (x86)\Embarcadero\Studio\18.0`. |
 | SQL Server | Instância acessível (SQL Server 2022 neste ambiente). Autenticação integrada do Windows é o padrão; login SQL é opcional. |
 | ODBC Driver 17 for SQL Server | `ODBC Driver 17 for SQL Server` — 32 bits para executáveis Win32 e 64 bits para Win64. |
 | `sqlcmd` | Aplicar scripts SQL e executar verificações de integração/E2E. |
 | PowerShell | Scripts E2E (`verify-f01.ps1`, `verify-f04.ps1`, `verify-f02.ps1`) e comandos de build/execução. |
 
-O cliente VCL não usa bibliotecas de terceiros: HTTP/HTTPS usa
-`System.Net.HttpClient` (WinHTTP/Schannel do Windows), sem dependência de DLLs
-OpenSSL no processo Delphi.
+O cliente VCL usa o **RESTRequest4Delphi v4.0.34** vendorizado (MIT, com
+`VERSION.md`, `LICENSE` e patches locais de compatibilidade/segurança em
+`part-2-vcl-client\vendor\restrequest4delphi`) com o motor `RR4D_NETHTTP`, que
+usa `TNetHTTPClient`/`THTTPClient` do Delphi (WinHTTP/Schannel do Windows).
+Não há dependência de DLLs OpenSSL no processo Delphi nem necessidade de
+Boss/internet no build.
 
 ## 3. Abrir o grupo e compilar
 
@@ -222,8 +226,9 @@ Referência completa: [`part-2-vcl-client/docs/CONFIGURATION_AND_SECURITY.md`](p
 - **Remoto/TLS:** o serviço não termina TLS internamente. Publique-o atrás de
   um proxy reverso TLS confiável (IIS/NGINX equivalente) com certificado válido
   e aponte `TASK_CLIENT_BASE_URL` para `https://.../api/v1`. O cliente valida o
-  certificado pelo repositório do Windows (WinHTTP/Schannel), não desabilita
-  validação e não segue redirecionamentos.
+  certificado pelo repositório do Windows (WinHTTP/Schannel via
+  `RESTRequest4Delphi`/`RR4D_NETHTTP`), não desabilita validação, não usa
+  cookies e não segue redirecionamentos.
 - **Chave de API:** enviada somente em `X-API-Key`, nunca em URL/logs; sobre
   loopback HTTP é permitida para desenvolvimento local; em tráfego remoto use
   sempre HTTPS. Compare o valor configurado no cliente com o `TASK_API_KEY` do
@@ -458,7 +463,12 @@ Mapa de critérios:
 - **TLS:** o serviço não termina TLS; em acesso remoto use proxy reverso TLS
   confiável e `https://` no cliente. Não há teste positivo/negativo contra um
   endpoint HTTPS real neste ambiente (sem proxy/certificado configurado); a
-  validação nativa do WinHTTP não foi desabilitada.
+  validação nativa do WinHTTP/Schannel não foi desabilitada.
+- **RESTRequest4Delphi no cliente:** o tag `v4.0.34` compila em Delphi 10.1
+  Berlin com o motor padrão, mas o adaptador `RR4D_NETHTTP` upstream usa APIs
+  mais novas de `TNetHTTPClient`; os patches locais mínimos (compatibilidade
+  Berlin, cabeçalhos, UTF-8, sem redirect/cookies e validação TLS nativa) estão
+  documentados em `part-2-vcl-client\vendor\restrequest4delphi\VERSION.md`.
 - **Inspeção visual:** quando o Computer Use está desligado, a abertura visual
   do grupo no IDE e a interação manual com a janela VCL não podem ser
   automatizadas; os testes unitários, UI smoke em processo, build do grupo e

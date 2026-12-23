@@ -142,6 +142,11 @@ part-2-vcl-client/
 │   │   └── TaskManager.Client.ConfirmForm.pas / .dfm
 │   ├── TaskManager.Client.dpr
 │   └── TaskManager.Client.dproj
+├── vendor/
+│   └── restrequest4delphi/
+│       ├── LICENSE
+│       ├── VERSION.md
+│       └── src/                      # RESTRequest4Delphi v4.0.34 (motor RR4D_NETHTTP)
 ├── tests/
 │   ├── TaskManager.Client.Tests.dpr / .dproj
 │   ├── TaskManager.Client.Tests.Support.pas
@@ -151,6 +156,7 @@ part-2-vcl-client/
 │   ├── TaskManager.Client.Tests.Presenters.pas
 │   ├── TaskManager.Client.Tests.Statistics.pas
 │   ├── TaskManager.Client.Tests.Async.pas
+│   ├── TaskManager.Client.Tests.Transport.pas
 │   ├── TaskManager.Client.UiSmoke.dpr / .dproj
 │   ├── TaskManager.Client.IntegrationTests.dpr / .dproj
 │   ├── TaskManager.Client.Tests.Integration.pas
@@ -163,10 +169,16 @@ part-2-vcl-client/
 ## 2. Pré-requisitos e build
 
 - Delphi instalado neste ambiente: compilador **Embarcadero Delphi 31.0**
-  (instalação RAD Studio/BDS 18.0), VCL, DUnitX, `System.Net.HttpClient`
-  (WinHTTP nativo do Windows).
-- Nenhuma biblioteca de terceiros é usada. O cliente não depende de DLLs
-  OpenSSL; HTTPS é tratado pelo WinHTTP/Schannel do Windows.
+  (instalação RAD Studio/BDS 18.0), VCL, DUnitX.
+- **Dependência vendorizada:** `RESTRequest4Delphi` `v4.0.34`
+  (`part-2-vcl-client\vendor\restrequest4delphi`, licença MIT, commit e
+  patches em `VERSION.md`). O projeto usa o define `RR4D_NETHTTP` e o motor
+  NetHTTP (`TNetHTTPClient`/`THTTPClient` do Delphi), que usa
+  WinHTTP/Schannel no Windows; o build não precisa de Boss/internet. Não há
+  dependência de DLLs OpenSSL no processo Delphi.
+- Os `.dproj` de `src`, testes unitários, UI smoke e integração já incluem
+  `..\vendor\restrequest4delphi\src` no `DCC_UnitSearchPath` e o define
+  `RR4D_NETHTTP`.
 - Para o E2E/integração: `sqlcmd`, SQL Server acessível (autenticação integrada
   do Windows por padrão) e o executável da Parte 1 já compilado.
 - O grupo compartilhado está na raiz (`..\TaskManager.groupproj`) e referencia
@@ -266,10 +278,14 @@ Configuração, política de TLS e manuseio de segredos:
   presenter e adaptador.
 - **Infrastructure**:
   - `Config`: leitura/validação de `TASK_CLIENT_*`, `DescribeSafe` sem segredo.
-  - `HttpTransport`: `IHttpTransport`/`THttpTransport` com `THTTPClient`
-    nativo (WinHTTP), um cliente por requisição, timeouts, sem redirecionamento
-    nem cookies, `Content-Type: application/json; charset=utf-8` em corpos e
-    `X-API-Key` opcional. Métodos HTTP: `GET`, `POST`, `PATCH`, `DELETE`.
+  - `HttpTransport`: `IHttpTransport`/`THttpTransport` usa a API
+    `TRequest`/`IResponse` do `RESTRequest4Delphi` vendorizado (`v4.0.34`,
+    motor `RR4D_NETHTTP`), com uma requisição/cliente por chamada. Mantém
+    `Accept: application/json`, `X-API-Key` somente quando configurada,
+    `Content-Type: application/json; charset=utf-8` em corpos, timeouts de
+    conexão/resposta (`ConnectionTimeout`/`ResponseTimeout`), sem
+    redirecionamento nem cookies, com validação TLS nativa do
+    WinHTTP/Schannel. Métodos HTTP: `GET`, `POST`, `PATCH`, `DELETE`.
   - `TaskApiClient`: serialização/desserialização estrita do contrato `/api/v1`
     (`GET /tasks`, `POST /tasks`, `PATCH /tasks/{id}/status`,
     `DELETE /tasks/{id}`, `GET /statistics`), validação de resposta (inclui id/
@@ -368,7 +384,13 @@ Comando:
 ```
 
 Cobertura: validação de entrada, configuração (`TASK_CLIENT_*`, TLS/loopback,
-`DescribeSafe`), cliente HTTP/JSON (serialização UTF-8/escapes, interpretação
+`DescribeSafe`), transporte `RESTRequest4Delphi`/`RR4D_NETHTTP` real em
+loopback local (cabeçalhos `Accept`/`X-API-Key`/`User-Agent`, ausência de
+`Accept-Encoding: utf-8`, `Set-Cookie` sem armazenamento/reenvio, corpo JSON
+UTF-8 em `POST`/`PATCH`, `DELETE` 204, status/erro não-2xx mapeado,
+redirecionamento não seguido, erro de rede seguro sem vazar chave e método não
+suportado), cliente
+HTTP/JSON (serialização UTF-8/escapes, interpretação
 estrita de tarefas/estatísticas, `PATCH` de status com verificação de id/status
 retornados, `DELETE`, `GET /statistics` com média número/`null`, códigos de
 erro/detalhes de validação, protocolo inválido, falha de transporte),
@@ -384,8 +406,9 @@ duplicidade de `LoadStatistics`, retry durante requisição em voo supersedendo 
 operação antiga, fechamento durante carregamento, falha de executor/erro
 genérico) e executor assíncrono.
 
-Resultado verificado: **96 testes encontrados, 96 passaram, 0 falharam,
-0 erros, 0 vazamentos**.
+Resultado verificado: **105 testes encontrados, 105 passaram, 0 falharam,
+0 erros, 0 vazamentos** (96 de API/presenters/config/async + 9 do adaptador
+`THttpTransport`/RESTRequest4Delphi em loopback real).
 
 ### 4.2 Smoke de UI VCL em processo
 
@@ -523,10 +546,23 @@ reexecutar o script.
 - **F05** está implementada na raiz (`TaskManager.groupproj` e `README.md`);
   este documento mantém o detalhamento específico do cliente.
 - **TLS real não exercitado contra endpoint HTTPS:** o cliente usa a validação
-  nativa do WinHTTP e recusa `http://` remoto; o ambiente de teste não possuía
+  nativa do WinHTTP/Schannel via `RESTRequest4Delphi`/`RR4D_NETHTTP` e recusa
+  `http://` remoto; o ambiente de teste não possuía
   proxy/certificado TLS configurado para um teste positivo/negativo real de
   certificado. Isso deve ser validado quando houver um endpoint HTTPS no
   ambiente/handoff.
+- **RESTRequest4Delphi vendorizado:** o upstream `v4.0.34` compila em Berlin
+  com o motor padrão, mas seu adaptador `RR4D_NETHTTP` usa APIs mais novas de
+  `TNetHTTPClient` e permite certificado/redirect inseguros por padrão; os
+  patches locais mínimos para Berlin, segurança (sem redirect/cookies,
+  validação TLS nativa), cabeçalhos e erro síncrono estão documentados em
+  `vendor\restrequest4delphi\VERSION.md`. O motor padrão REST.Client foi
+  descartado porque no Berlin o `IRequest` do RR4D não expõe timeouts de
+  conexão/resposta separados nem desativação de redirect. O timeout de resposta
+  é mapeado para `ResponseTimeout` do `TNetHTTPClient`; neste ambiente Windows
+  um servidor loopback lento não foi interrompido pelo timeout de 1 s mesmo no
+  `THTTPClient` legado, então o corte temporal não é assertado em teste de
+  unidade (o mapeamento e os erros de rede são cobertos).
 - **Inspeção visual/DPI:** o recurso Computer Use permaneceu desligado; a
   validação visual/interativa inicial foi feita por automação Win32 sobre o
   executável real em 100% (`1040x720` e mínimo `900x700`). O escalonamento
@@ -553,9 +589,10 @@ reexecutar o script.
 ## 7. Handoff / status
 
 - Backend (`part-1-delphi-service-sql`) não foi modificado por esta entrega.
-- Nenhum commit/push realizado.
-- Correções dos achados 1–5 e dos apontamentos complementares do Tester
-  implementadas em `part-2-vcl-client`; arquivos liberados para nova validação
-  independente do Delphi Tester e nova revisão, usando banco dedicado
-  (`delphi_challenge_test` ou o banco de testes acordado) e porta isolada para
-  não conflitar com `delphi_challenge`/porta padrão.
+- Migração do transporte HTTP do cliente para `RESTRequest4Delphi` `v4.0.34`
+  vendorizado (`RR4D_NETHTTP`) concluída na branch
+  `feature/F02-restrequest4delphi-client`; nenhum commit/push realizado.
+- Validação executada após a migração: cliente Debug/Release Win32, testes
+  unitários (105/105), UI smoke (24/24), testes de integração reais e E2E
+  `verify-f02.ps1` (29/29 execuções de integração) com SQL Server de teste,
+  persistência SQL confirmada e banco de teste limpo ao final.
