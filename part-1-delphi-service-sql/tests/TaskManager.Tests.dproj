@@ -60,10 +60,13 @@
         <DCCReference Include="TaskManager.Tests.Service.pas"/>
         <DCCReference Include="TaskManager.Tests.Api.pas"/>
         <DCCReference Include="TaskManager.Tests.HttpServer.pas"/>
+        <DCCReference Include="TaskManager.Tests.Factories.pas"/>
         <DCCReference Include="..\src\Domain\TaskManager.Domain.Task.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Application.Ports.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Application.TaskService.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Infrastructure.Config.pas"/>
+        <DCCReference Include="..\src\Infrastructure\TaskManager.Infrastructure.SQLServerTaskRepository.pas"/>
+        <DCCReference Include="..\src\Infrastructure\TaskManager.Infrastructure.TaskApplicationFactory.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Infrastructure.HttpServer.pas"/>
         <DCCReference Include="..\src\Api\TaskManager.Api.Types.pas"/>
         <DCCReference Include="..\src\Api\TaskManager.Api.Json.pas"/>

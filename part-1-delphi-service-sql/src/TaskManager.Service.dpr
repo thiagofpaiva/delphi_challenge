@@ -10,6 +10,7 @@ uses
   TaskManager.Application.TaskService in 'Application\TaskManager.Application.TaskService.pas',
   TaskManager.Infrastructure.Config in 'Infrastructure\TaskManager.Infrastructure.Config.pas',
   TaskManager.Infrastructure.SQLServerTaskRepository in 'Infrastructure\TaskManager.Infrastructure.SQLServerTaskRepository.pas',
+  TaskManager.Infrastructure.TaskApplicationFactory in 'Infrastructure\TaskManager.Infrastructure.TaskApplicationFactory.pas',
   TaskManager.Infrastructure.HttpServer in 'Infrastructure\TaskManager.Infrastructure.HttpServer.pas',
   TaskManager.Api.Controller in 'Api\TaskManager.Api.Controller.pas',
   TaskManager.Api.Types in 'Api\TaskManager.Api.Types.pas',
@@ -34,6 +35,7 @@ end;
 
 var
   LConfig: TServiceConfig;
+  LFactory: ITaskApplicationFactory;
   LRepository: ITaskRepository;
   LService: ITaskService;
   LController: TTaskApiController;
@@ -42,8 +44,12 @@ begin
   try
     LConfig := TServiceConfig.FromEnvironment;
     try
-      LRepository := TSQLServerTaskRepository.Create(LConfig);
-      LService := TTaskService.Create(LRepository);
+      // Abstract Factory selects the SQL Server family and creates the
+      // repository + application service, keeping concrete constructors out
+      // of the composition root.
+      LFactory := TSQLServerTaskApplicationFactory.Create(LConfig);
+      LRepository := LFactory.CreateRepository;
+      LService := LFactory.CreateService(LRepository);
       LController := TTaskApiController.Create(LService, LConfig.ApiKey);
       LController.OnLog := WriteLog;
       LServer := TTaskHttpServer.Create(LController, LConfig.ListenHost,
@@ -79,6 +85,7 @@ begin
       LController.Free;
       LService := nil;
       LRepository := nil;
+      LFactory := nil;
     finally
       LConfig.Free;
     end;

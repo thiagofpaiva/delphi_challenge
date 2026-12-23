@@ -58,6 +58,7 @@
         <DCCReference Include="Application\TaskManager.Application.TaskService.pas"/>
         <DCCReference Include="Infrastructure\TaskManager.Infrastructure.Config.pas"/>
         <DCCReference Include="Infrastructure\TaskManager.Infrastructure.SQLServerTaskRepository.pas"/>
+        <DCCReference Include="Infrastructure\TaskManager.Infrastructure.TaskApplicationFactory.pas"/>
         <DCCReference Include="Infrastructure\TaskManager.Infrastructure.HttpServer.pas"/>
         <DCCReference Include="Api\TaskManager.Api.Types.pas"/>
         <DCCReference Include="Api\TaskManager.Api.Json.pas"/>

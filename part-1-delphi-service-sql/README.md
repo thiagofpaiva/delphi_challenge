@@ -32,6 +32,7 @@ part-1-delphi-service-sql/
 │   ├── Infrastructure/
 │   │   ├── TaskManager.Infrastructure.Config.pas
 │   │   ├── TaskManager.Infrastructure.SQLServerTaskRepository.pas
+│   │   ├── TaskManager.Infrastructure.TaskApplicationFactory.pas
 │   │   └── TaskManager.Infrastructure.HttpServer.pas
 │   ├── Api/
 │   │   ├── TaskManager.Api.Types.pas
@@ -52,6 +53,7 @@ part-1-delphi-service-sql/
 │   ├── TaskManager.Tests.Service.pas
 │   ├── TaskManager.Tests.Api.pas
 │   ├── TaskManager.Tests.HttpServer.pas
+│   ├── TaskManager.Tests.Factories.pas
 │   ├── TaskManager.Tests.Support.pas
 │   ├── TaskManager.IntegrationTests.dpr / .dproj
 │   ├── TaskManager.Tests.Integration.pas
@@ -81,8 +83,10 @@ SQL Server:
   `TTaskStatistics`, normalização/validação de título e prioridade e exceções de
   domínio. Não conhece HTTP nem banco.
 - **Application** (`Ports`, `TaskService`): porta `ITaskRepository`, porta
-  `ITaskService` e casos de uso da F01/F04 (incluindo `GetStatistics`). A
-  dependência aponta para dentro (Infraestrutura depende de Application/Domain).
+  `ITaskService`, contrato de Abstract Factory `ITaskApplicationFactory` e
+  exceção `ETaskFactoryException`, além dos casos de uso da F01/F04 (incluindo
+  `GetStatistics`). A dependência aponta para dentro (Infraestrutura depende de
+  Application/Domain).
 - **Infrastructure**:
   - `Config`: leitura/validação de variáveis de ambiente e resumo seguro sem
     segredos.
@@ -91,6 +95,9 @@ SQL Server:
     e timestamp atômicos, agregação de estatísticas em uma única consulta com
     `COUNT_BIG`, `AVG` decimal e `SYSUTCDATETIME()` capturado uma vez por
     requisição, erros de banco convertidos em `ETaskStorageException`.
+  - `TaskApplicationFactory`: implementação de **Abstract Factory + Factory
+    Method** descrita abaixo; cria a família repositório + serviço de aplicação
+    para o provider de persistência selecionado.
   - `HttpServer`: adaptador do framework **Horse** (provider Console/Indy,
     roteador radix). O Horse é dono do socket, parsing HTTP/1.1, despacho de
     rotas e pipeline de middleware; a unit registra as rotas reais
@@ -114,6 +121,52 @@ SQL Server:
   (`400/401/404/405/413/415/500/503`).
 - **Composition root**: `src/TaskManager.Service.dpr`.
 
+#### Padrão de projeto: Abstract Factory + Factory Method
+
+O diferencial de Factorys do brief é atendido por uma família de criação real,
+usada pelo composition root de produção e coberta por testes — não é um wrapper
+cerimonial:
+
+- **Abstract Factory (contrato)**: `ITaskApplicationFactory`
+  (`TaskManager.Application.Ports`) declara a família de produtos relacionados
+  `CreateRepository: ITaskRepository` e
+  `CreateService(ARepository): ITaskService`. A interface vive na camada
+  Application e não conhece FireDAC, SQL Server, HTTP ou configuração de
+  infraestrutura.
+- **Base reutilizável + Factory Methods**: `TTaskApplicationFactory`
+  (`TaskManager.Infrastructure.TaskApplicationFactory`) recebe um
+  `TServiceConfig` emprestado (não possui a instância; expõe `Config` somente
+  leitura), valida o argumento e os produtos e delega a criação aos hooks
+  virtuais `CreateRepositoryInstance` (abstrato, escolhe o adaptador de
+  persistência) e `CreateServiceInstance` (padrão cria `TTaskService` com o
+  repositório recebido). Produtos nulos dos hooks geram
+  `ETaskFactoryException`; repositório nulo em `CreateService` gera
+  `EArgumentNilException`.
+- **Família de produção**: `TSQLServerTaskApplicationFactory` implementa o hook
+  de repositório criando `TSQLServerTaskRepository.Create(Config)`. O
+  repositório continua com conexão por operação e o `TTaskService` continua
+  recebendo `ITaskRepository` por injeção; nenhum comportamento de SQL,
+  transações ou estatísticas foi duplicado na factory.
+- **Uso no composition root**: `TaskManager.Service.dpr` cria
+  `LFactory: ITaskApplicationFactory := TSQLServerTaskApplicationFactory.Create(LConfig)`
+  e obtém `LRepository := LFactory.CreateRepository` e
+  `LService := LFactory.CreateService(LRepository)` antes de montar o
+  controller e o host Horse. O DPR não chama mais
+  `TSQLServerTaskRepository.Create` nem `TTaskService.Create` diretamente.
+- **Por que essa combinação**: centraliza a seleção do adapter de persistência
+  e a montagem repositório → serviço, mantém o composition root dependente de
+  interfaces e permite trocar a família (por exemplo, repositório em memória em
+  testes) sobrescrevendo apenas o Factory Method de repositório, sem tocar no
+  serviço/controller/HTTP. Não foi criada uma factory para o controller/Horse
+  porque a montagem restante é específica da borda HTTP e uma fábrica adicional
+  só adicionaria indireção; também não foi criada variável de ambiente de
+  seleção (a família é escolhida em tempo de composição, mantendo o
+  comportamento padrão SQL Server idêntico e sem novos segredos/configurações).
+- **Testes**: `TaskManager.Tests.Factories.pas` cobre o contrato de interface,
+  a família SQL Server (sem abrir conexão), propagação da configuração
+  emprestada, uso de Factory Method com repositório in-memory e falhas de
+  configuração/produtos nulos.
+
 O PRD prefere Horse; nesta entrega o framework foi adotado com código
 vendorizado em `vendor/horse` (tag `3.3.17`, commit
 `4057d780a2ee9cda146c9ae2a1db702953892633`, licença MIT preservada em
@@ -122,8 +175,9 @@ vendorizado em `vendor/horse` (tag `3.3.17`, commit
 global e sem acesso à internet no build. O Horse 3.3.17 foi compilado com o
 compilador Embarcadero Delphi 31.0 (Win32) deste ambiente; os warnings do
 código vendorizado (W1035/W1057) não impedem o build. Os padrões de projeto
-permanecem limitados ao necessário (ports/adapters, injeção de dependência pelo
-composition root).
+permanecem limitados ao necessário (ports/adapters, Abstract Factory/Factory
+Method para composição da família de persistência/aplicação, injeção de
+dependência pelo composition root).
 
 ## 2. Pré-requisitos
 
@@ -282,17 +336,19 @@ strings/escapes, malformed, campos duplicados), serialização JSON de
 estatísticas (média `null`, separador decimal invariante), serviço de aplicação
 com repositório fake, contrato HTTP completo do controller (rotas incluindo
 `/api/v1/statistics`, normalização `%3F`, validação, status, erros, API key,
-falhas de armazenamento, 500 sem vazamento) e o adapter HTTP Horse real em
+falhas de armazenamento, 500 sem vazamento), o adapter HTTP Horse real em
 loopback com repositório fake (rotas registradas, middleware de autenticação,
 limite de corpo, cabeçalhos de segurança, respostas JSON 400/401/404/405/413/
-415/500/503, `Allow`, `Location` e `204`).
+415/500/503, `Allow`, `Location` e `204`) e a Abstract Factory / Factory Method
+(`ITaskApplicationFactory`, família SQL Server sem abrir conexão, propagação de
+configuração, hook in-memory e rejeição de configuração/produtos nulos).
 
 ```powershell
 .\build\Win32\Debug\tests\bin\TaskManager.Tests.exe
 ```
 
-Resultado verificado nesta migração: **49 testes encontrados, 49 passaram,
-0 falharam, 0 erros, 0 vazamentos**.
+Resultado verificado nesta migração (incluindo a Abstract Factory): **53 testes
+encontrados, 53 passaram, 0 falharam, 0 erros, 0 vazamentos**.
 
 ### 7.2 Testes de integração (DUnitX — SQL Server real)
 
@@ -424,11 +480,11 @@ concluídas com sucesso (`exit=0`)**, cobrindo `AC-F04-001`, `AC-F04-002`,
 
 | Critério | Implementação/evidência |
 | --- | --- |
-| **AC-F01-001** - criar, listar, alterar status e remover via versão inicial da API, afetando a tarefa persistida correta. | Rotas Horse + `Controller` + SQL parametrizado no repositório; testes de contrato/adapter (49), integração SQL (9) e E2E passos 3-7. |
+| **AC-F01-001** - criar, listar, alterar status e remover via versão inicial da API, afetando a tarefa persistida correta. | Rotas Horse + `Controller` + SQL parametrizado no repositório; testes de contrato/adapter/factory (53), integração SQL (9) e E2E passos 3-7. |
 | **AC-F01-002** - após reinício do serviço, a lista retorna as tarefas persistidas e seus estados atuais. | Persistência em `dbo.Tasks`; teste de integração com nova instância do repositório; E2E passo 6 reinicia o processo do serviço e compara status/`completedAt`. |
 | **AC-F01-003** - capacidades sob `/api/v1`; segurança de comunicação e configuração documentadas sem valores secretos. | Prefixo fixo `/api/v1`, rotas reais e middleware Horse, contrato em `docs/API_CONTRACT.md`, configuração/segurança em `docs/SECURITY_AND_CONFIGURATION.md`, `X-API-Key` opcional + TLS via proxy documentado; nenhum segredo em arquivos/logs/respostas; E2E passos 9-12 (autenticação, limite de corpo, profundidade JSON, `%3F`, limites documentados do provider e resposta grande). |
 | **AC-F01-004** - requisição inválida, tarefa inexistente ou banco indisponível reportam falha e não reportam mutação falha como sucesso. | Validação estrita (inclusive campos JSON duplicados e aninhamento >32), erros padronizados `400/401/404/405/413/415/500/503` (`INVALID_JSON`/`VALIDATION_ERROR`/`DATABASE_UNAVAILABLE`); timeouts de banco e comportamento real do transporte Horse/Indy documentado; testes de contrato/integração e E2E passos 5, 8, 10-12; falha de storage testada em POST/PATCH/DELETE/GET/estatísticas. |
-| **AC-F04-001** - tarefas persistidas com status/prioridades/tempos conhecidos retornam total atual, média das pendentes e contagem de concluídas na janela móvel de 7 dias. | Consulta agregada real em `SQLServerTaskRepository` (`COUNT_BIG`, `AVG` decimal, `DATEADD(day,-7,@NowUtc)` inclusivo), `GetStatistics` em Application/Controller/Json; testes unitários (49), integração SQL (9) com fronteiras determinísticas e E2E F04 7/7. |
+| **AC-F04-001** - tarefas persistidas com status/prioridades/tempos conhecidos retornam total atual, média das pendentes e contagem de concluídas na janela móvel de 7 dias. | Consulta agregada real em `SQLServerTaskRepository` (`COUNT_BIG`, `AVG` decimal, `DATEADD(day,-7,@NowUtc)` inclusivo), `GetStatistics` em Application/Controller/Json; testes unitários (53), integração SQL (9) com fronteiras determinísticas e E2E F04 7/7. |
 | **AC-F04-002** - sem pendentes, média explicitamente indisponível; sem concluídas na janela, contagem zero. | SQL `AVG(CASE ... END)` retorna `NULL` para zero pendentes e o campo `HasAveragePendingPriority` serializa `null` (nunca `0`); `COUNT_BIG` retorna `0`; testes de serviço, API, JSON, integração e E2E (vazio, exclusão da última pendente e janela). |
 
 ## 9. Limitações e escopo

@@ -13,7 +13,8 @@ uses
   TaskManager.Client.Tests.Presenters,
   TaskManager.Client.Tests.Statistics,
   TaskManager.Client.Tests.Async,
-  TaskManager.Client.Tests.Transport;
+  TaskManager.Client.Tests.Transport,
+  TaskManager.Client.Tests.Factory;
 
 var
   LRunner: ITestRunner;

@@ -133,6 +133,7 @@ part-2-vcl-client/
 │   │   ├── TaskManager.Client.Config.pas
 │   │   ├── TaskManager.Client.HttpTransport.pas
 │   │   ├── TaskManager.Client.TaskApiClient.pas
+│   │   ├── TaskManager.Client.ApiFactory.pas
 │   │   └── TaskManager.Client.AsyncExecutor.pas
 │   ├── UI/
 │   │   ├── TaskManager.Client.Ui.Controls.pas
@@ -157,6 +158,7 @@ part-2-vcl-client/
 │   ├── TaskManager.Client.Tests.Statistics.pas
 │   ├── TaskManager.Client.Tests.Async.pas
 │   ├── TaskManager.Client.Tests.Transport.pas
+│   ├── TaskManager.Client.Tests.Factory.pas
 │   ├── TaskManager.Client.UiSmoke.dpr / .dproj
 │   ├── TaskManager.Client.IntegrationTests.dpr / .dproj
 │   ├── TaskManager.Client.Tests.Integration.pas
@@ -286,6 +288,21 @@ Configuração, política de TLS e manuseio de segredos:
     conexão/resposta (`ConnectionTimeout`/`ResponseTimeout`), sem
     redirecionamento nem cookies, com validação TLS nativa do
     WinHTTP/Schannel. Métodos HTTP: `GET`, `POST`, `PATCH`, `DELETE`.
+  - `ApiFactory`: `ITaskApiFactory` (Abstract Factory) e `TTaskApiFactory`
+    (Factory Methods `NewTransport`/`NewTaskApi`) compõem a família de
+    produtos REST a partir de `TClientSettings`: `CreateTransport`,
+    `CreateTaskApi` e `CreateTaskApiFromSettings`. A fábrica valida URL base
+    não vazia e timeouts positivos antes de criar o transporte, rejeita
+    transporte nulo em `CreateTaskApi` e também rejeita produto nulo retornado
+    por `NewTransport`/`NewTaskApi`; o `dpr` de produção obtém `ITaskApi`
+    por `TTaskApiFactory.New.CreateTaskApiFromSettings(LSettings)`, sem
+    instanciar `THttpTransport`/`TTaskApiClient` diretamente. A abstração fica
+    em Infrastructure (onde vivem os adaptadores e `TClientSettings`), mantendo
+    Application/Domain livres de Infrastructure/VCL e permitindo substituir a
+    fábrica por um test double na composição de presenters/testes. O padrão foi
+    escolhido por centralizar a criação do par transporte+API, garantir que
+    ambos usem as mesmas configurações e tornar a composição substituível sem
+    acoplar presenters a detalhes concretos.
   - `TaskApiClient`: serialização/desserialização estrita do contrato `/api/v1`
     (`GET /tasks`, `POST /tasks`, `PATCH /tasks/{id}/status`,
     `DELETE /tasks/{id}`, `GET /statistics`), validação de resposta (inclui id/
@@ -389,7 +406,12 @@ loopback local (cabeçalhos `Accept`/`X-API-Key`/`User-Agent`, ausência de
 `Accept-Encoding: utf-8`, `Set-Cookie` sem armazenamento/reenvio, corpo JSON
 UTF-8 em `POST`/`PATCH`, `DELETE` 204, status/erro não-2xx mapeado,
 redirecionamento não seguido, erro de rede seguro sem vazar chave e método não
-suportado), cliente
+suportado), factory `ITaskApiFactory`/`TTaskApiFactory` (criação real de
+transporte/API a partir de `TClientSettings`, propagação de URL/chave/timeouts
+até a requisição real, rejeição de URL base vazia/timeouts inválidos e
+transporte nulo, override do Factory Method `NewTransport` retornando produto
+nulo/valido, override de `NewTaskApi` retornando produto nulo/valido e fábrica
+falsa substituindo a real na composição de um presenter), cliente
 HTTP/JSON (serialização UTF-8/escapes, interpretação
 estrita de tarefas/estatísticas, `PATCH` de status com verificação de id/status
 retornados, `DELETE`, `GET /statistics` com média número/`null`, códigos de
@@ -406,9 +428,10 @@ duplicidade de `LoadStatistics`, retry durante requisição em voo supersedendo 
 operação antiga, fechamento durante carregamento, falha de executor/erro
 genérico) e executor assíncrono.
 
-Resultado verificado: **105 testes encontrados, 105 passaram, 0 falharam,
+Resultado verificado: **115 testes encontrados, 115 passaram, 0 falharam,
 0 erros, 0 vazamentos** (96 de API/presenters/config/async + 9 do adaptador
-`THttpTransport`/RESTRequest4Delphi em loopback real).
+`THttpTransport`/RESTRequest4Delphi em loopback real + 10 da factory
+`ITaskApiFactory`/`TTaskApiFactory`).
 
 ### 4.2 Smoke de UI VCL em processo
 
@@ -490,8 +513,8 @@ serviço em porta dedicada.
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\e2e\verify-f02.ps1
 ```
 
-Cobertura real (cliente `THttpTransport` + `TTaskApiClient` contra o serviço
-F01 real + SQL Server):
+Cobertura real (composição via `TTaskApiFactory`/`RESTRequest4Delphi` +
+`TTaskApiClient` contra o serviço F01 real + SQL Server):
 
 - F02: lista vazia, criação/lista, trim/Unicode, validação do serviço, falha de
   transporte e persistência SQL; restart do serviço e leitura persistida por
@@ -592,7 +615,12 @@ reexecutar o script.
 - Migração do transporte HTTP do cliente para `RESTRequest4Delphi` `v4.0.34`
   vendorizado (`RR4D_NETHTTP`) concluída na branch
   `feature/F02-restrequest4delphi-client`; nenhum commit/push realizado.
-- Validação executada após a migração: cliente Debug/Release Win32, testes
-  unitários (105/105), UI smoke (24/24), testes de integração reais e E2E
-  `verify-f02.ps1` (29/29 execuções de integração) com SQL Server de teste,
-  persistência SQL confirmada e banco de teste limpo ao final.
+- Factory Method/Abstract Factory (`ITaskApiFactory`/`TTaskApiFactory`)
+  implementada em `Infrastructure/TaskManager.Client.ApiFactory.pas`; o
+  composition root `TaskManager.Client.dpr` e os testes de integração obtêm
+  `ITaskApi` pela fábrica, e os testes unitários usam fábrica falsa para compor
+  presenters sem serviços reais.
+- Validação executada após a migração e a factory: cliente Debug/Release
+  Win32, testes unitários (115/115), UI smoke (24/24), testes de integração
+  reais e E2E `verify-f02.ps1` (29/29 execuções de integração) com SQL Server
+  de teste, persistência SQL confirmada e banco de teste limpo ao final.

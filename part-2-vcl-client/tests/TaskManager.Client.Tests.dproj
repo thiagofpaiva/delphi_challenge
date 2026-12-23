@@ -62,6 +62,7 @@
         <DCCReference Include="TaskManager.Client.Tests.Statistics.pas"/>
         <DCCReference Include="TaskManager.Client.Tests.Async.pas"/>
         <DCCReference Include="TaskManager.Client.Tests.Transport.pas"/>
+        <DCCReference Include="TaskManager.Client.Tests.Factory.pas"/>
         <DCCReference Include="..\src\Domain\TaskManager.Client.Types.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Client.Ports.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Client.Validation.pas"/>
@@ -74,6 +75,7 @@
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.Config.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.HttpTransport.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.TaskApiClient.pas"/>
+        <DCCReference Include="..\src\Infrastructure\TaskManager.Client.ApiFactory.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.AsyncExecutor.pas"/>
         <BuildConfiguration Include="Debug">
             <Key>Cfg_2</Key>

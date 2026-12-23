@@ -9,6 +9,7 @@ uses
   TaskManager.Client.Ports in 'Application\TaskManager.Client.Ports.pas',
   TaskManager.Client.HttpTransport in 'Infrastructure\TaskManager.Client.HttpTransport.pas',
   TaskManager.Client.TaskApiClient in 'Infrastructure\TaskManager.Client.TaskApiClient.pas',
+  TaskManager.Client.ApiFactory in 'Infrastructure\TaskManager.Client.ApiFactory.pas',
   TaskManager.Client.AsyncExecutor in 'Infrastructure\TaskManager.Client.AsyncExecutor.pas',
   TaskManager.Client.MainForm in 'UI\TaskManager.Client.MainForm.pas',
   TaskManager.Client.Types in 'Domain\TaskManager.Client.Types.pas',
@@ -26,7 +27,7 @@ uses
 
 var
   LSettings: TClientSettings;
-  LTransport: IHttpTransport;
+  LFactory: ITaskApiFactory;
   LTaskApi: ITaskApi;
   LExecutor: IAsyncExecutor;
   LMainForm: TTaskListForm;
@@ -46,8 +47,8 @@ begin
       end;
     end;
 
-    LTransport := THttpTransport.Create(LSettings);
-    LTaskApi := TTaskApiClient.Create(LTransport);
+    LFactory := TTaskApiFactory.New;
+    LTaskApi := LFactory.CreateTaskApiFromSettings(LSettings);
     LExecutor := TVclAsyncExecutor.Create;
     Application.CreateForm(TTaskListForm, LMainForm);
     LMainForm.Initialize(LTaskApi, LExecutor, LSettings.BaseUrl,

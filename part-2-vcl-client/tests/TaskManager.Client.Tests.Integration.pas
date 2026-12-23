@@ -17,8 +17,7 @@ uses
   TaskManager.Client.Types,
   TaskManager.Client.Ports,
   TaskManager.Client.Config,
-  TaskManager.Client.HttpTransport,
-  TaskManager.Client.TaskApiClient,
+  TaskManager.Client.ApiFactory,
   TaskManager.Client.Tests.Support;
 
 type
@@ -118,7 +117,7 @@ var
   LSettings: TClientSettings;
 begin
   LSettings := ParseClientSettings(ABaseUrl, AApiKey, '2000', '5000');
-  Result := TTaskApiClient.Create(THttpTransport.Create(LSettings));
+  Result := TTaskApiFactory.New.CreateTaskApiFromSettings(LSettings);
 end;
 
 function FindTaskById(const ATasks: TTaskItems;
@@ -293,7 +292,7 @@ var
 begin
   LSettings := ParseClientSettings('http://127.0.0.1:1/api/v1',
     'secret-f03-not-in-message', '500', '1000');
-  LApi := TTaskApiClient.Create(THttpTransport.Create(LSettings));
+  LApi := TTaskApiFactory.New.CreateTaskApiFromSettings(LSettings);
 
   LCapture := CaptureError(
     procedure
@@ -480,7 +479,7 @@ var
 begin
   LSettings := ParseClientSettings('http://127.0.0.1:1/api/v1',
     'secret-f04-not-in-message', '500', '1000');
-  LApi := TTaskApiClient.Create(THttpTransport.Create(LSettings));
+  LApi := TTaskApiFactory.New.CreateTaskApiFromSettings(LSettings);
   LCapture := CaptureError(
     procedure
     begin
@@ -503,8 +502,8 @@ end;
 
 function TClientApiIntegrationTests.CreateApiFromEnvironment: ITaskApi;
 begin
-  Result := TTaskApiClient.Create(
-    THttpTransport.Create(MakeSettingsFromEnvironment));
+  Result := TTaskApiFactory.New.CreateTaskApiFromSettings(
+    MakeSettingsFromEnvironment);
 end;
 
 procedure TClientApiIntegrationTests.CreatesAndListsPendingTaskThroughRealService;
@@ -643,7 +642,7 @@ var
 begin
   LSettings := ParseClientSettings('http://127.0.0.1:1/api/v1',
     'secret-not-in-message', '500', '1000');
-  LApi := TTaskApiClient.Create(THttpTransport.Create(LSettings));
+  LApi := TTaskApiFactory.New.CreateTaskApiFromSettings(LSettings);
   LCapture := CaptureError(
     procedure
     begin

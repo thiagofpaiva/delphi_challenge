@@ -12,7 +12,8 @@ uses
   TaskManager.Tests.Json,
   TaskManager.Tests.Service,
   TaskManager.Tests.Api,
-  TaskManager.Tests.HttpServer;
+  TaskManager.Tests.HttpServer,
+  TaskManager.Tests.Factories;
 
 var
   LRunner: ITestRunner;

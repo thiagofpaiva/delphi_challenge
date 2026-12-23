@@ -106,6 +106,15 @@ $env:TASK_CLIENT_API_KEY = '<chave-fornecida-pelo-ambiente>'
   caracteres de controle da chave; `TClientSettings.DescribeSafe` nunca inclui
   o valor da chave (coberto por teste unitário e pelo E2E, que gera uma chave
   efêmera em memória e verifica que ela não aparece na saída do serviço).
+- `TaskManager.Client.ApiFactory` é o composition boundary do cliente:
+  `TTaskApiFactory.CreateTaskApiFromSettings` valida URL base não vazia,
+  timeouts positivos e rejeita transporte nulo ou produto nulo retornado pelos
+  hooks `NewTransport`/`NewTaskApi` (com `EClientConfigurationException` e
+  mensagem de composição específica para o transporte ou a API ausente);
+  o `TaskManager.Client.dpr` carrega `TASK_CLIENT_*` por
+  `LoadClientSettingsFromEnvironment` (que mantém a validação completa de
+  URL/TLS/chave) e obtém `ITaskApi` pela fábrica, sem instanciar diretamente
+  `THttpTransport`/`TTaskApiClient`.
 - `TaskManager.Client.HttpTransport` cria um `TRequest` (`RESTRequest4Delphi`,
   motor `RR4D_NETHTTP`) por chamada, configura `Timeout` de resposta e
   `ConnectionTimeout` de conexão, envia `Accept: application/json`,

@@ -18,6 +18,12 @@ type
   /// </summary>
   ETaskStorageException = class(Exception);
 
+  /// <summary>
+  ///   Raised by application factories when a Factory Method hook returns
+  ///   nil, keeping composition failures explicit and safe.
+  /// </summary>
+  ETaskFactoryException = class(Exception);
+
   ITaskRepository = interface
     ['{6B6C86C5-6F8C-4F3F-9F63-5D1B3A4D0A01}']
     function ListTasks: TArray<TTask>;
@@ -46,6 +52,18 @@ type
       const ANewStatus: TTaskStatus): TTask;
     procedure DeleteTask(const AId: Integer);
     function GetStatistics: TTaskStatistics;
+  end;
+
+  /// <summary>
+  ///   Abstract Factory for the task application family: creates the
+  ///   persistence port implementation for the selected provider and the
+  ///   application service that consumes it. Infrastructure factories
+  ///   implement this interface; the composition root depends only on it.
+  /// </summary>
+  ITaskApplicationFactory = interface
+    ['{8F3C2A41-5E7D-4B6A-A1C2-3D4E5F607182}']
+    function CreateRepository: ITaskRepository;
+    function CreateService(const ARepository: ITaskRepository): ITaskService;
   end;
 
 implementation

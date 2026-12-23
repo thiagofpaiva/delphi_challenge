@@ -117,6 +117,38 @@ O grupo referencia os `.dproj` por caminhos relativos e usa os targets nativos
 serviço e cliente. A dependência entre eles é apenas de execução (o serviço
 precisa estar no ar para o cliente acessar a API).
 
+### 3.1 Padrões de projeto e arquitetura (Factory Method / Abstract Factory)
+
+As duas partes seguem ports/adapters com injeção de dependência (DI) no
+composition root e, no cliente, separação MVP (presenters/views/adapters). O
+diferencial de Factorys do brief é atendido por fábricas reais, usadas na
+composição de produção e cobertas por testes:
+
+- **Parte 1 — serviço (backend):** `ITaskApplicationFactory`
+  (`TaskManager.Application.Ports`) define a família de produtos
+  `CreateRepository`/`CreateService`. Em
+  `part-1-delphi-service-sql/src/Infrastructure/TaskManager.Infrastructure.TaskApplicationFactory.pas`,
+  `TTaskApplicationFactory` implementa a base com os Factory Methods virtuais
+  `CreateRepositoryInstance` e `CreateServiceInstance`, e
+  `TSQLServerTaskApplicationFactory` é a família de produção (repositório SQL
+  Server + `TTaskService`). O composition root `TaskManager.Service.dpr` obtém
+  repositório e serviço por `LFactory: ITaskApplicationFactory`, sem instanciar
+  diretamente os adaptadores/serviço. Detalhes em
+  [`part-1-delphi-service-sql/README.md`](part-1-delphi-service-sql/README.md).
+- **Parte 2 — cliente VCL:** `ITaskApiFactory`/`TTaskApiFactory` em
+  `part-2-vcl-client/src/Infrastructure/TaskManager.Client.ApiFactory.pas`
+  formam a Abstract Factory da família transporte + API REST, com os Factory
+  Methods protegidos `NewTransport`/`NewTaskApi` e os métodos
+  `CreateTaskApi`/`CreateTaskApiFromSettings`/`New` (além de
+  `CreateTransport`). O composition root `TaskManager.Client.dpr` obtém
+  `ITaskApi` por `TTaskApiFactory.New.CreateTaskApiFromSettings(LSettings)`;
+  presenters e views permanecem desacoplados de VCL/HTTP/JSON pelo MVP +
+  ports/adapters. Detalhes em
+  [`part-2-vcl-client/README.md`](part-2-vcl-client/README.md).
+
+Contagens atuais de testes unitários/contrato: **53 no backend** e **115 no
+cliente** (detalhes e comandos nos READMEs das partes).
+
 ## 4. Estrutura de dados e API
 
 Modelo completo, constraints, consultas SQL de referência e transições:
@@ -358,8 +390,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File part-1-delphi-service-sql\te
 powershell -NoProfile -ExecutionPolicy Bypass -File part-1-delphi-service-sql\tests\e2e\verify-f04.ps1 -Database delphi_challenge_test
 ```
 
-Detalhes, contagens e limitações da Parte 1:
-[`part-1-delphi-service-sql/README.md`](part-1-delphi-service-sql/README.md).
+Detalhes, contagens (53 testes unitários/contrato nesta parte) e limitações da
+Parte 1: [`part-1-delphi-service-sql/README.md`](part-1-delphi-service-sql/README.md).
 
 ### 8.2 Parte 2 — cliente VCL
 
@@ -386,8 +418,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File part-2-vcl-client\tests\e2e\
 
 O script cobre F02/F03 e executa os testes reais de estatísticas F04
 automaticamente quando `GET /api/v1/statistics` responde `200` (caso o endpoint
-retorne `404`, avisa e ignora apenas os testes reais F04). Detalhes, contagens e
-limitações do cliente: [`part-2-vcl-client/README.md`](part-2-vcl-client/README.md).
+retorne `404`, avisa e ignora apenas os testes reais F04). Detalhes, contagens
+(115 testes unitários/contrato no cliente) e limitações do cliente:
+[`part-2-vcl-client/README.md`](part-2-vcl-client/README.md).
 
 ### 8.3 Verificação da F05 (grupo e handoff)
 

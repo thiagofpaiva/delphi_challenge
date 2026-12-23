@@ -63,6 +63,7 @@
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.Config.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.HttpTransport.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Client.TaskApiClient.pas"/>
+        <DCCReference Include="..\src\Infrastructure\TaskManager.Client.ApiFactory.pas"/>
         <BuildConfiguration Include="Debug">
             <Key>Cfg_2</Key>
             <CfgParent>Base</CfgParent>
