@@ -39,6 +39,11 @@ part-1-delphi-service-sql/
 │   │   └── TaskManager.Api.Controller.pas
 │   ├── TaskManager.Service.dpr
 │   └── TaskManager.Service.dproj
+├── vendor/
+│   └── horse/
+│       ├── VERSION.md
+│       ├── LICENSE
+│       └── src/                (Horse 3.3.17 vendorizado)
 ├── tests/
 │   ├── TaskManager.Tests.dpr / .dproj
 │   ├── TaskManager.Tests.Domain.pas
@@ -46,6 +51,7 @@ part-1-delphi-service-sql/
 │   ├── TaskManager.Tests.Json.pas
 │   ├── TaskManager.Tests.Service.pas
 │   ├── TaskManager.Tests.Api.pas
+│   ├── TaskManager.Tests.HttpServer.pas
 │   ├── TaskManager.Tests.Support.pas
 │   ├── TaskManager.IntegrationTests.dpr / .dproj
 │   ├── TaskManager.Tests.Integration.pas
@@ -63,8 +69,9 @@ part-1-delphi-service-sql/
 
 ### Arquitetura
 
-Arquitetura leve em camadas/hexagonal, sem dependências de terceiros além dos
-componentes nativos do Delphi (Indy e FireDAC) e do driver ODBC do SQL Server:
+Arquitetura leve em camadas/hexagonal, com dependência de terceiros
+vendorizada (**Horse 3.3.17**, MIT) além de Indy/FireDAC e do driver ODBC do
+SQL Server:
 
 - **Json** (`TaskManager.Api.Json`): serialização com `System.JSON` e parser
   estrito com limite de aninhamento 32 aplicado antes do `System.JSON`
@@ -80,43 +87,50 @@ componentes nativos do Delphi (Indy e FireDAC) e do driver ODBC do SQL Server:
   - `Config`: leitura/validação de variáveis de ambiente e resumo seguro sem
     segredos.
   - `SQLServerTaskRepository`: adaptador FireDAC/ODBC; conexão por operação
-    (seguro para threads do Indy), SQL parametrizado, transição de status e
-    timestamp atômicos, agregação de estatísticas em uma única consulta com
+    (seguro para threads do Horse/Indy), SQL parametrizado, transição de status
+    e timestamp atômicos, agregação de estatísticas em uma única consulta com
     `COUNT_BIG`, `AVG` decimal e `SYSUTCDATETIME()` capturado uma vez por
     requisição, erros de banco convertidos em `ETaskStorageException`.
-  - `HttpServer`: host Indy `TIdTCPServer` com parser HTTP/1.1 incremental e
-    limitado, adaptando requisições/respostas para o controller e respondendo
-    JSON UTF-8. Não usa o buffer automático de `TIdHTTPServer`: aplica deadline
-    de recebimento, limites de cabeçalhos (tokens estritos, sem espaço antes
-    dos dois-pontos; valores brutos validados contra CTL antes de remover apenas
-    OWS SP/HTAB), validação de trailers chunked, autenticação antes do
-    corpo, rejeição antecipada de `Content-Length`/chunked acima de 65.536
-    bytes, limite configurável de conexões simultâneas
-    (`TASK_HTTP_MAX_CONNECTIONS`, excedente recebe `503 SERVICE_UNAVAILABLE`,
-    seguido de drenagem limitada dos bytes do pedido antes do fechamento para
-    evitar RST; backlog de escuta 128), timeout de envio via `SO_SNDTIMEO`
-    (`TASK_HTTP_WRITE_TIMEOUT_SECONDS`) e uma requisição por conexão
-    (`Connection: close`). O `WaitForData` recheca o `InputBuffer` após
-    `Connected()` (evitando pausas intermitentes de ~500 ms) e o buffer não
-    consumido é descartado antes do fechamento, garantindo uma única execução
-    por contexto.
+  - `HttpServer`: adaptador do framework **Horse** (provider Console/Indy,
+    roteador radix). O Horse é dono do socket, parsing HTTP/1.1, despacho de
+    rotas e pipeline de middleware; a unit registra as rotas reais
+    (`GET/POST /api/v1/tasks`, `GET/DELETE /api/v1/tasks/:id`,
+    `PATCH /api/v1/tasks/:id/status`, `GET /api/v1/statistics` e fallback
+    wildcard para o controller), configura host/porta/limite de conexões/
+    timeout de leitura/keep-alive desabilitado e aplica middleware Horse para
+    cabeçalhos de segurança (`Cache-Control: no-store`,
+    `X-Content-Type-Options: nosniff`), autenticação `X-API-Key` em tempo
+    constante, limite de corpo (65.536 bytes → `413`), mapeamento centralizado
+    de exceções e normalização JSON de erros. O corpo é bufferizado pelo Indy
+    antes dos middlewares; o timeout de leitura do socket é aplicado, mas o
+    timeout de escrita configurado não é aplicável pelo provider Horse 3.3.17
+    (limitações documentadas em `docs/API_CONTRACT.md`,
+    `docs/SECURITY_AND_CONFIGURATION.md` e seção 9).
 - **Api** (`Types`, `Json`, `Controller`): contrato HTTP/JSON independente do
-  Indy, com roteamento (incluindo `GET /api/v1/statistics`), autenticação
-  opcional por `X-API-Key`, validação estrita (incluindo rejeição de campos
-  JSON duplicados), serialização invariante de números e `null`, e mapeamento
-  de erros (`400/401/404/405/408/413/415/417/431/500/503`).
+  transporte, com roteamento interno de compatibilidade (incluindo
+  `GET /api/v1/statistics`), autenticação opcional por `X-API-Key`, validação
+  estrita (incluindo rejeição de campos JSON duplicados), serialização
+  invariante de números e `null`, e mapeamento de erros
+  (`400/401/404/405/413/415/500/503`).
 - **Composition root**: `src/TaskManager.Service.dpr`.
 
-O PRD prefere Horse, mas não o exige. O ambiente Delphi instalado não possui
-Horse pré-instalado; foram usados Indy nativo (`TIdTCPServer`) e
-FireDAC/ODBC nativos, garantindo build reproduzível sem dependências externas.
-Os padrões de projeto estão limitados ao necessário (ports/adapters, injeção de
-dependência pelo composition root).
+O PRD prefere Horse; nesta entrega o framework foi adotado com código
+vendorizado em `vendor/horse` (tag `3.3.17`, commit
+`4057d780a2ee9cda146c9ae2a1db702953892633`, licença MIT preservada em
+`vendor/horse/LICENSE`). O `.dproj` do serviço e o de testes apontam
+`DCC_UnitSearchPath` relativo para `vendor\horse\src`, sem instalação Boss
+global e sem acesso à internet no build. O Horse 3.3.17 foi compilado com o
+compilador Embarcadero Delphi 31.0 (Win32) deste ambiente; os warnings do
+código vendorizado (W1035/W1057) não impedem o build. Os padrões de projeto
+permanecem limitados ao necessário (ports/adapters, injeção de dependência pelo
+composition root).
 
 ## 2. Pré-requisitos
 
 - Delphi instalado: neste ambiente, compilador Embarcadero Delphi **31.0**
   (instalação RAD Studio/BDS 18.0), com Indy, FireDAC e DUnitX.
+- **Horse 3.3.17 vendorizado**: nenhuma instalação global/Boss ou acesso à
+  internet é necessário no build; o `.dproj` aponta para `vendor\horse\src`.
 - **SQL Server** acessível (SQL Server 2022 neste ambiente) e
   `ODBC Driver 17 for SQL Server` (32 bits para Win32; 64 bits para Win64).
 - `sqlcmd` para aplicar os scripts SQL e para os testes de integração/E2E.
@@ -160,9 +174,9 @@ Resumo das principais variáveis:
 | --- | --- | --- |
 | `TASK_LISTEN_HOST` | `127.0.0.1` | Loopback por padrão. |
 | `TASK_LISTEN_PORT` | `8080` | Porta HTTP. |
-| `TASK_HTTP_READ_TIMEOUT_SECONDS` | `10` | Prazo global de recebimento HTTP (`1`–`120`; exceder -> `408`). |
-| `TASK_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | Timeout de envio de resposta via `SO_SNDTIMEO` (`1`–`120`). |
-| `TASK_HTTP_MAX_CONNECTIONS` | `64` | Máximo de conexões simultâneas (`1`–`1024`; excedente -> `503 SERVICE_UNAVAILABLE`). |
+| `TASK_HTTP_READ_TIMEOUT_SECONDS` | `10` | Timeout de leitura de socket do Horse/Indy (`1`–`120`; não garante JSON `408`). |
+| `TASK_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | Validado na configuração (`1`–`120`); não aplicado pelo provider Horse 3.3.17 (limitação documentada). |
+| `TASK_HTTP_MAX_CONNECTIONS` | `64` | Limite de conexões do Horse/Indy (`1`–`1024`; excedente fechado no provider sem JSON `503`). |
 | `TASK_DB_SERVER` | `localhost` | Use `localhost` com autenticação integrada. |
 | `TASK_DB_DATABASE` | `delphi_challenge` | Banco dedicado criado no ambiente. |
 | `TASK_DB_USER` | *(vazio)* | Vazio = autenticação integrada do Windows. |
@@ -266,16 +280,19 @@ Cobrem regras de domínio, configuração/timeouts/limites de conexão, parsing
 JSON estrito (incluindo limite de aninhamento 32 antes do `System.JSON`,
 strings/escapes, malformed, campos duplicados), serialização JSON de
 estatísticas (média `null`, separador decimal invariante), serviço de aplicação
-com repositório fake e contrato HTTP completo do controller (rotas incluindo
+com repositório fake, contrato HTTP completo do controller (rotas incluindo
 `/api/v1/statistics`, normalização `%3F`, validação, status, erros, API key,
-falhas de armazenamento, 500 sem vazamento).
+falhas de armazenamento, 500 sem vazamento) e o adapter HTTP Horse real em
+loopback com repositório fake (rotas registradas, middleware de autenticação,
+limite de corpo, cabeçalhos de segurança, respostas JSON 400/401/404/405/413/
+415/500/503, `Allow`, `Location` e `204`).
 
 ```powershell
 .\build\Win32\Debug\tests\bin\TaskManager.Tests.exe
 ```
 
-Resultado verificado: **47 testes encontrados, 47 passaram, 0 falharam,
-0 erros, 0 vazamentos**.
+Resultado verificado nesta migração: **49 testes encontrados, 49 passaram,
+0 falharam, 0 erros, 0 vazamentos**.
 
 ### 7.2 Testes de integração (DUnitX — SQL Server real)
 
@@ -295,7 +312,8 @@ $env:TASK_TEST_DB_DATABASE = 'delphi_challenge_test'
 .\build\Win32\Debug\integration\bin\TaskManager.IntegrationTests.exe
 ```
 
-Resultado verificado: **9 testes encontrados, 9 passaram** — criação/lista/
+Resultado verificado nesta migração (com SQL Server ativo): **9 testes
+encontrados, 9 passaram** — criação/lista/
 busca, persistência após "reinício" (nova instância do repositório), regras de
 timestamp de conclusão (`COMPLETED -> COMPLETED`, volta para `PENDING`,
 novo `COMPLETED`), exclusão e operações em tarefa inexistente, constraints do
@@ -317,9 +335,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\e2e\verify-f01.ps1 `
   -Database delphi_challenge_test
 ```
 
-Resultado verificado: **12/12 etapas concluídas com sucesso**, cobrindo
-`AC-F01-001`, `AC-F01-002`, `AC-F01-003`, `AC-F01-004` e regressões de
-transporte/parsing:
+O roteiro foi atualizado para o host Horse/Indy: 12 etapas cobrindo
+`AC-F01-001`, `AC-F01-002`, `AC-F01-003`, `AC-F01-004` e o comportamento real do
+transporte/middleware:
 
 1. Banco preparado.
 2. Serviço iniciado e lista inicial `[]`.
@@ -336,36 +354,38 @@ transporte/parsing:
    escrita e estatísticas.
 9. `TASK_API_KEY` exigindo `X-API-Key` (`401` sem/incorreta, `200/201` com a
    chave, inclusive nas estatísticas) sem expor a chave em respostas;
-   requisição bruta sem chave com `Content-Length: 50000000` recebe `401` antes
-   da leitura do corpo e, com chave, recebe `413`.
-10. Regressões de transporte via socket bruto: `Content-Length` gigante ->
-    `413` imediato; chunked com chunk gigante -> `413` sem alocar/ler o chunk;
-    chunked cumulativo acima de 65.536 bytes -> `413` antes do chunk excedente;
-    `Content-Length` duplicado -> `400 BAD_REQUEST`; chunked válido com/sem
-    trailer válido -> `201`; D1 trailer sem dois-pontos e trailer de framing
-    proibido -> `400 BAD_REQUEST` sem persistir tarefa; D2 espaço antes dos
-    dois-pontos (`Content-Length : N`) -> `400 BAD_REQUEST` sem persistir; VT/FF/CR
-    em `Content-Length`, `Transfer-Encoding` e trailers (bordas e interior) ->
-    `400 BAD_REQUEST` sem persistir, enquanto OWS SP/HTAB válido segue `201`; `%3F`
-    não vira separador de query (`404`), query literal `?ignored=1` segue `200`;
-    slowloris (cabeçalhos parciais) e corpo parcial expiram com `408
-    REQUEST_TIMEOUT` usando `TASK_HTTP_READ_TIMEOUT_SECONDS=1`; 20 GETs
-    sequenciais não exibem pausas de ~500 ms; rejeições malformadas não geram
-    WARN/ERROR falsos de timeout de envio/resposta; serviço segue saudável após
-    as tentativas abusivas.
+   precedência com corpo de 70.000 bytes: sem chave `401`, com chave `413`
+   (o Indy bufferiza o corpo antes do middleware — limitação documentada).
+10. Comportamento Horse/Indy via socket bruto: `Content-Length` real de 70.000
+    bytes e chunked real acima de 65.536 bytes -> `413` JSON; chunked válido
+    com/sem trailer desconhecido -> `201`; trailers malformado e proibido são
+    ignorados pelo Indy e, com corpo válido, a requisição é aceita e persistida
+    (`201`), documentando a limitação do provider; `Content-Length : N` (espaço antes dos
+    dois-pontos) -> `411` do Indy sem corpo JSON; `Content-Length` duplicado
+    (mesmo valor) e VT em valor de cabeçalho chegam à validação da API (`400
+    VALIDATION_ERROR`) sem persistir; OWS SP/HTAB válido segue `201`; `%3F` não
+    vira separador de query (`404`), query literal `?ignored=1` segue `200`;
+    corpo parcial expira no socket (`TASK_HTTP_READ_TIMEOUT_SECONDS=1`) e a
+    conexão é encerrada sem resposta HTTP (não há mais JSON `408`); 20 GETs
+    sequenciais não exibem pausas de ~500 ms; rejeições de transporte não geram
+    logs `[ERROR]`; serviço segue saudável após as tentativas abusivas.
 11. Guarda de profundidade JSON: `POST` e `PATCH` com 65.536 bytes / 32.768
     arrays aninhados -> `400 VALIDATION_ERROR` (`body`) sem derrubar o serviço;
     array aninhado em propriedade e malformed profundo -> rejeitados antes do
     parser; JSON malformed raso -> `400 INVALID_JSON`; título com 200 `[`,
     aspas/barras escapadas -> `201` preservado; tarefa existente permanece
     inalterada e legível.
-12. Saturação/limites: com `TASK_HTTP_MAX_CONNECTIONS=2` e duas conexões
-    ociosas, 12 conexões excedentes repetidas e mais 2 com envio do GET adiado
-    em 5/10 ms recebem `503 SERVICE_UNAVAILABLE` completo (sem reset/EOF);
-    após liberar as conexões, o serviço volta a responder `200`. Com
-    `TASK_HTTP_WRITE_TIMEOUT_SECONDS=1`, o timeout de envio é aplicado ao socket
-    sem divergência no diagnóstico, e uma lista de 4.000 tarefas responde `200`
-    em menos de 5 s.
+12. Limites do provider e resposta grande: com `TASK_HTTP_MAX_CONNECTIONS=2` e
+    duas conexões ociosas, conexões excedentes são encerradas pelo Horse/Indy
+    sem resposta HTTP (não há mais JSON `503 SERVICE_UNAVAILABLE`); após liberar
+    as conexões o serviço volta a responder `200`. Com
+    `TASK_HTTP_WRITE_TIMEOUT_SECONDS=1` (aceito/validado, mas não aplicado pelo
+    provider Horse 3.3.17), uma lista de 4.000 tarefas responde `200` em menos
+    de 5 s.
+
+**Resultado verificado nesta migração (com SQL Server ativo): 12/12 etapas
+concluídas com sucesso (`exit=0`)**. O roteiro foi atualizado e executado contra
+o host Horse/Indy real.
 
 ### 7.4 Verificação end-to-end das estatísticas (F04)
 
@@ -378,8 +398,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\e2e\verify-f04.ps1 `
   -Database delphi_challenge_test
 ```
 
-Resultado verificado: **7/7 etapas concluídas com sucesso**, cobrindo
-`AC-F04-001`, `AC-F04-002`, `IAC-J02-002` e `IAC-J03-001`:
+A resposta de estatísticas também é verificada com os cabeçalhos de segurança e
+`Connection: close` adicionados/configurados pelo host Horse (`Cache-Control:
+no-store`, `X-Content-Type-Options: nosniff`).
+
+Resultado verificado nesta migração (com SQL Server ativo): **7/7 etapas
+concluídas com sucesso (`exit=0`)**, cobrindo `AC-F04-001`, `AC-F04-002`,
+`IAC-J02-002` e `IAC-J03-001`:
 1. Banco de testes preparado.
 2. Banco vazio: `totalTasks=0`, `averagePendingPriority=null`,
    `recentlyCompletedLast7Days=0` (JSON exato).
@@ -399,11 +424,11 @@ Resultado verificado: **7/7 etapas concluídas com sucesso**, cobrindo
 
 | Critério | Implementação/evidência |
 | --- | --- |
-| **AC-F01-001** - criar, listar, alterar status e remover via versão inicial da API, afetando a tarefa persistida correta. | Rotas em `Controller` + SQL parametrizado no repositório; testes de contrato (47), integração SQL (9) e E2E passos 3-7. |
+| **AC-F01-001** - criar, listar, alterar status e remover via versão inicial da API, afetando a tarefa persistida correta. | Rotas Horse + `Controller` + SQL parametrizado no repositório; testes de contrato/adapter (49), integração SQL (9) e E2E passos 3-7. |
 | **AC-F01-002** - após reinício do serviço, a lista retorna as tarefas persistidas e seus estados atuais. | Persistência em `dbo.Tasks`; teste de integração com nova instância do repositório; E2E passo 6 reinicia o processo do serviço e compara status/`completedAt`. |
-| **AC-F01-003** - capacidades sob `/api/v1`; segurança de comunicação e configuração documentadas sem valores secretos. | Prefixo fixo `/api/v1`, contrato em `docs/API_CONTRACT.md`, configuração/segurança em `docs/SECURITY_AND_CONFIGURATION.md`, `X-API-Key` opcional + TLS via proxy documentado; nenhum segredo em arquivos/logs/respostas; E2E passos 9-12 (inclui autenticação antes do corpo, limites de transporte, profundidade JSON, normalização `%3F`, limite de conexões e timeout de envio). |
-| **AC-F01-004** - requisição inválida, tarefa inexistente ou banco indisponível reportam falha e não reportam mutação falha como sucesso. | Validação estrita (inclusive campos JSON duplicados, aninhamento >32 e framing/trailer inválidos), erros padronizados `400/401/404/405/408/413/415/417/431/500/503` (`DATABASE_UNAVAILABLE`/`SERVICE_UNAVAILABLE`); timeouts de leitura/envio HTTP e de comando SQL; testes de contrato/integração e E2E passos 5, 8, 10-12; falha de storage testada em POST/PATCH/DELETE/GET/estatísticas. |
-| **AC-F04-001** - tarefas persistidas com status/prioridades/tempos conhecidos retornam total atual, média das pendentes e contagem de concluídas na janela móvel de 7 dias. | Consulta agregada real em `SQLServerTaskRepository` (`COUNT_BIG`, `AVG` decimal, `DATEADD(day,-7,@NowUtc)` inclusivo), `GetStatistics` em Application/Controller/Json; testes unitários (47), integração SQL (9) com fronteiras determinísticas e E2E F04 7/7. |
+| **AC-F01-003** - capacidades sob `/api/v1`; segurança de comunicação e configuração documentadas sem valores secretos. | Prefixo fixo `/api/v1`, rotas reais e middleware Horse, contrato em `docs/API_CONTRACT.md`, configuração/segurança em `docs/SECURITY_AND_CONFIGURATION.md`, `X-API-Key` opcional + TLS via proxy documentado; nenhum segredo em arquivos/logs/respostas; E2E passos 9-12 (autenticação, limite de corpo, profundidade JSON, `%3F`, limites documentados do provider e resposta grande). |
+| **AC-F01-004** - requisição inválida, tarefa inexistente ou banco indisponível reportam falha e não reportam mutação falha como sucesso. | Validação estrita (inclusive campos JSON duplicados e aninhamento >32), erros padronizados `400/401/404/405/413/415/500/503` (`INVALID_JSON`/`VALIDATION_ERROR`/`DATABASE_UNAVAILABLE`); timeouts de banco e comportamento real do transporte Horse/Indy documentado; testes de contrato/integração e E2E passos 5, 8, 10-12; falha de storage testada em POST/PATCH/DELETE/GET/estatísticas. |
+| **AC-F04-001** - tarefas persistidas com status/prioridades/tempos conhecidos retornam total atual, média das pendentes e contagem de concluídas na janela móvel de 7 dias. | Consulta agregada real em `SQLServerTaskRepository` (`COUNT_BIG`, `AVG` decimal, `DATEADD(day,-7,@NowUtc)` inclusivo), `GetStatistics` em Application/Controller/Json; testes unitários (49), integração SQL (9) com fronteiras determinísticas e E2E F04 7/7. |
 | **AC-F04-002** - sem pendentes, média explicitamente indisponível; sem concluídas na janela, contagem zero. | SQL `AVG(CASE ... END)` retorna `NULL` para zero pendentes e o campo `HasAveragePendingPriority` serializa `null` (nunca `0`); `COUNT_BIG` retorna `0`; testes de serviço, API, JSON, integração e E2E (vazio, exclusão da última pendente e janela). |
 
 ## 9. Limitações e escopo
@@ -423,17 +448,15 @@ Resultado verificado: **7/7 etapas concluídas com sucesso**, cobrindo
   ordenada por `id` crescente e retorna todas as tarefas.
 - **Win64:** o executável do serviço compila com `dcc64`; os testes DUnitX
   Win32 foram executados com as bibliotecas DUnitX fornecidas para Win32.
-- **Timeout de envio:** é aplicado via `SO_SNDTIMEO` do sistema operacional; o
-  E2E valida a leitura de volta da opção no socket, o diagnóstico sem
-  divergência e uma resposta grande (4.000 tarefas). Um peer real com janela
-  TCP zero não é simulado porque os buffers de loopback do Windows absorvem
-  respostas grandes; ao saturar um cliente real, o envio é abortado pelo
-  timeout do socket.
-- **Fechamento das conexões excedentes:** o `503` é escrito antes da drenagem e
-  o servidor drena os bytes do pedido com orçamento limitado (espera até 50 ms
-  pelo primeiro byte, 100 ms no total e 16 KB) para fechar sem RST e preservar
-  a resposta. Clientes que atrasem o envio além desse orçamento ou enviem
-  corpos maiores que 16 KB podem ainda observar reset; clientes ociosos gastam
-  no máximo esse orçamento no thread ouvinte. O limite de conexões simultâneas
-  (`TASK_HTTP_MAX_CONNECTIONS`) permanece inalterado e o backlog de escuta é
-  128.
+- **Limitações do provider Horse/Indy:** o corpo é bufferizado pelo Indy antes
+  dos middlewares (o limite de 65.536 bytes e `X-API-Key` são aplicados depois
+  da recepção, não antes da leitura/alocação); `Content-Length`/chunked acima
+  do limite com corpo real retornam `413`, mas não há rejeição antecipada de
+  cabeçalho gigante sem corpo. O timeout de leitura é de socket e pode encerrar
+  a conexão sem JSON `408`; `TASK_HTTP_WRITE_TIMEOUT_SECONDS` é validado, mas
+  não aplicado pelo Horse 3.3.17 Console/Indy; o limite de conexões encerra
+  conexões excedentes no provider sem JSON `503 SERVICE_UNAVAILABLE`. Validação
+  estrita de cabeçalhos/trailers e `Expect` do host customizado anterior não é
+  mais garantida; o comportamento observado está em `docs/API_CONTRACT.md`.
+- **Backlog de escuta:** o Horse/Indy é configurado com `ListenQueue = 128` e
+  keep-alive desabilitado (`Connection: close`).

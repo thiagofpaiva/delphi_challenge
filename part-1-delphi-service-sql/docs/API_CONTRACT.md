@@ -8,47 +8,69 @@ Versão inicial da API do serviço de tarefas. Todas as rotas de tarefas ficam s
 - Formato: JSON codificado em UTF-8.
 - Requisições `POST` e `PATCH` devem enviar `Content-Type: application/json`
   (parâmetros como `; charset=utf-8` são aceitos).
-- Tamanho máximo do corpo: **65.536 bytes**, imposto **durante a recepção**
-  antes de qualquer alocação ilimitada: `Content-Length` acima do limite é
-  recusado com `413` sem ler o corpo; no modo `Transfer-Encoding: chunked`,
-  cada chunk e o total acumulado são verificados antes de alocar/ler o chunk.
-- Limites de transporte: linha de requisição e cada cabeçalho até 8.192 bytes,
-  no máximo 100 cabeçalhos e 32.768 bytes de cabeçalhos; trailers chunked até
-  32 linhas / 8.192 bytes. O recebimento completo da requisição (linha, cabeçalhos
-  e corpo) tem prazo global configurável por
-  `TASK_HTTP_READ_TIMEOUT_SECONDS` (padrão 10 s). Exceder o prazo retorna
-  `408 REQUEST_TIMEOUT`. O envio de respostas usa timeout de socket configurável
-  por `TASK_HTTP_WRITE_TIMEOUT_SECONDS` (padrão 10 s) e há limite de conexões
-  simultâneas `TASK_HTTP_MAX_CONNECTIONS` (padrão 64). Conexões acima do limite
-  recebem `503 SERVICE_UNAVAILABLE`.
-- Nomes de cabeçalho são tokens RFC 7230: espaços/tab **antes dos dois-pontos**
-  (`Content-Length : 10`) e campos dobráveis obsoletos são recusados com
-  `400 BAD_REQUEST`. O valor bruto do cabeçalho é validado antes de qualquer
-  normalização: caracteres CTL (`< 0x20`, exceto HTAB) e DEL (`0x7F`) em
-  qualquer posição — incluindo VT/FF/CR nas bordas de `Content-Length` ou
-  `Transfer-Encoding` — retornam `400 BAD_REQUEST`; somente OWS SP/HTAB é
-  removido das bordas após a validação. Trailer chunked deve ser um campo válido
-  `nome: valor`, com a mesma validação bruta de CTL; trailer sem dois-pontos,
-  malformado ou que tente redefinir campos de framing, roteamento ou autenticação
-  (`Content-Length`, `Transfer-Encoding`, `Host`, `Connection`, `Expect`,
-  `X-API-Key`, `Trailer`) retorna `400 BAD_REQUEST` e a requisição não é
-  processada.
+- Transporte: o serviço usa o framework **Horse 3.3.17** (provider
+  Console/Indy, roteador radix) com rotas reais sob `/api/v1` e middleware
+  Horse para autenticação, limite de corpo, cabeçalhos de segurança e
+  mapeamento de erros. O parser HTTP/1.1, limites de linha/cabeçalho,
+  decodificação chunked e trailers são responsabilidade do Indy/Horse; não há
+  mais o parser customizado com garantias estritas de framing do host anterior.
+- Tamanho máximo do corpo da API: **65.536 bytes**, verificado pelo middleware
+  Horse (`413 PAYLOAD_TOO_LARGE`) **após o Indy/Horse receber e bufferizar a
+  requisição**; o controller também rejeita o corpo antes do parser JSON. Um
+  `Content-Length` ou chunked acima do limite com o corpo realmente enviado
+  recebe `413`; não há garantia de rejeição antes da leitura/alocação do corpo.
+- Timeouts e conexões: `TASK_HTTP_READ_TIMEOUT_SECONDS` é configurada em
+  segundos (`1`–`120 s`) e convertida pelo adaptador para milissegundos
+  (`segundos × 1000`) antes de ser atribuída ao timeout de leitura de socket do
+  provider Indy (`THorseProvider.ReadTimeout`, em ms; ex.: padrão 10 s →
+  10.000 ms). Não é um deadline global por requisição; requisições
+  lentas/parciais podem ter a conexão encerrada pelo provider sem resposta HTTP
+  JSON (não há mais `408
+  REQUEST_TIMEOUT` garantido). `TASK_HTTP_WRITE_TIMEOUT_SECONDS` é aceito e
+  validado na configuração, mas o provider Console/Indy do Horse 3.3.17 não
+  expõe um hook público para aplicá-lo (permanece o comportamento padrão de
+  envio do Indy). `TASK_HTTP_MAX_CONNECTIONS` é repassado ao limite de conexões
+  do Horse/Indy; conexões excedentes são encerradas no nível do provider sem
+  corpo JSON `503 SERVICE_UNAVAILABLE`. O serviço fica saudável novamente após
+  a liberação das conexões. O backlog de escuta é 128 e o keep-alive é
+  desabilitado (`Connection: close`, uma requisição por conexão).
+- Cabeçalhos e chunked: nomes/valores e trailers são interpretados pelo Indy;
+  a aplicação não impõe rejeição estrita de espaço antes dos dois-pontos,
+  cabeçalhos duplicados, CTL em valores ou trailers malformados/proibidos.
+  Exemplos observados: `Content-Length : N` é recusado pelo Indy com `411
+  Length Required` sem corpo JSON; `Content-Length` duplicado com o mesmo valor
+  e valores de cabeçalho com CTL podem ser aceitos pelo Indy e chegar à
+  validação da API; trailers chunked malformados ou que tentem redefinir
+  campos são ignorados pelo Indy e não são rejeitados pela aplicação. Um
+  `Transfer-Encoding` desconhecido pode ser recusado pelo próprio Indy com
+  `400` sem envelope JSON. `Expect: 100-continue` e valores desconhecidos de
+  `Expect` não recebem tratamento específico da aplicação (não há `417
+  EXPECTATION_FAILED` garantido); o corpo é processado normalmente quando
+  enviado.
 - Limite de aninhamento JSON: **32 níveis**, verificado por varredura iterativa
   antes do parser `System.JSON`, respeitando strings e escapes (`\"`, `\\`).
   Exceder o limite retorna `400 VALIDATION_ERROR` com `details[{ "field":
   "body", ... }]`; o processo não é encerrado por stack overflow.
-- Caminhos são roteados sem decodificar `%XX`: `%3F` não vira separador de
-  query (`/api/v1/tasks%3F...` não casa com `/api/v1/tasks`). Apenas um `?`
-  literal separa a query string antes do roteamento.
+- Caminhos são roteados pelo Horse/radix router sem decodificar `%XX`: `%3F`
+  não vira separador de query (`/api/v1/tasks%3F...` não casa com
+  `/api/v1/tasks`). Apenas um `?` literal separa a query string antes do
+  roteamento. Rotas reais registradas: `GET/POST /api/v1/tasks`,
+  `GET/DELETE /api/v1/tasks/:id`, `PATCH /api/v1/tasks/:id/status` e
+  `GET /api/v1/statistics`; caminhos desconhecidos/inválidos e métodos não
+  permitidos são delegados ao controller/tratamento padronizado (incluindo
+  `Allow` no `405`).
 - Autenticação opcional: quando `TASK_API_KEY` está configurada no serviço,
-  todas as requisições devem enviar o cabeçalho `X-API-Key: <valor>`. A
-  autenticação é verificada **antes de ler o corpo** (uma requisição sem chave
-  recebe `401` mesmo com `Content-Length` grande). Quando a variável não está
-  definida, a autenticação fica desabilitada para desenvolvimento local.
-- Conexões: uma requisição por conexão; o serviço responde com
-  `Connection: close` e encerra a conexão após a resposta.
-- `Expect: 100-continue` é suportado para requisições aceitas; `Expect`
-  desconhecido retorna `417 EXPECTATION_FAILED`.
+  todas as requisições devem enviar o cabeçalho `X-API-Key: <valor>`. O
+  middleware Horse verifica a chave antes do roteamento/controller e do parser
+  JSON, sem expor a chave em respostas ou logs. Como o Indy bufferiza o corpo
+  antes de executar o middleware, a verificação **não ocorre antes da leitura
+  do corpo pelo transporte**; ainda assim, uma requisição sem chave recebe
+  `401 UNAUTHORIZED` mesmo com corpo acima do limite, e com a chave correta o
+  limite de corpo retorna `413`. Quando a variável não está definida, a
+  autenticação fica desabilitada para desenvolvimento local.
+- Cabeçalhos de segurança: respostas da API (incluindo erros JSON) recebem
+  `Cache-Control: no-store` e `X-Content-Type-Options: nosniff` pelo middleware
+  Horse.
 - Estatísticas (`/api/v1/statistics`) estão implementadas na **F04** com
   agregação real no SQL Server; o contrato está na seção 4.
 
@@ -160,9 +182,12 @@ A validação é estrita:
 - `title` é normalizado com `trim` antes da validação e da persistência.
 - Um corpo que não seja um objeto JSON válido retorna `400 INVALID_JSON` ou
   `400 VALIDATION_ERROR` com `field: "body"`.
-- `Content-Length` inválido/duplicado, `Transfer-Encoding` desconhecido ou
-  combinado com `Content-Length`, chunked malformado ou cabeçalhos malformados
-  retornam `400 BAD_REQUEST`.
+- Framing HTTP (cabeçalhos, `Content-Length`, `Transfer-Encoding`, chunked e
+  trailers) é interpretado pelo Indy/Horse antes da aplicação. Erros de
+  transporte podem ser respondidos pelo próprio provider (por exemplo, `411
+  Length Required` sem corpo JSON para espaço antes dos dois-pontos, ou `400`
+  sem envelope JSON para `Transfer-Encoding` desconhecido); a aplicação não
+  garante mais `400 BAD_REQUEST` para todas essas variações.
 
 Formato padrão de erro:
 
@@ -178,28 +203,31 @@ Formato padrão de erro:
 }
 ```
 
-`details` aparece apenas em erros de validação. Códigos possíveis:
+`details` aparece apenas em erros de validação. Códigos da API (envelope JSON
+padrão) possíveis:
 
 | HTTP | `error.code` | Quando ocorre |
 | --- | --- | --- |
-| 400 | `BAD_REQUEST` | Framing HTTP inválido: `Content-Length` inválido/duplicado/com CTL, `Transfer-Encoding` inválido/combinado/com CTL, chunked/trailer malformado, trailer proibido, cabeçalho malformado, valor de cabeçalho/trailer com CTL (VT/FF/CR etc.) ou com espaço antes dos dois-pontos. |
 | 400 | `INVALID_JSON` | Corpo ausente, JSON malformado ou com lixo após o JSON. |
 | 400 | `VALIDATION_ERROR` | Campos/tipos/valores inválidos, campos duplicados, `{id}` inválido ou corpo JSON não-objeto. |
-| 401 | `UNAUTHORIZED` | `X-API-Key` ausente ou incorreta quando `TASK_API_KEY` está configurada (verificado antes de ler o corpo). |
+| 401 | `UNAUTHORIZED` | `X-API-Key` ausente ou incorreta quando `TASK_API_KEY` está configurada (verificado pelo middleware após o Indy receber o corpo e antes do roteamento/parser JSON). |
 | 404 | `NOT_FOUND` | Tarefa inexistente ou rota desconhecida. |
 | 405 | `METHOD_NOT_ALLOWED` | Método HTTP não permitido para a rota; inclui `Allow`. |
-| 408 | `REQUEST_TIMEOUT` | Requisição não recebida por completo dentro de `TASK_HTTP_READ_TIMEOUT_SECONDS`. |
-| 413 | `PAYLOAD_TOO_LARGE` | Corpo maior que 65.536 bytes (rejeitado antes de alocar/ler o excesso, inclusive em chunked). |
+| 413 | `PAYLOAD_TOO_LARGE` | Corpo maior que 65.536 bytes, verificado após o Indy/Horse receber e bufferizar a requisição (inclusive chunked decodificado). |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` diferente de `application/json` em `POST`/`PATCH`. |
-| 417 | `EXPECTATION_FAILED` | Cabeçalho `Expect` diferente de `100-continue`. |
-| 431 | `HEADERS_TOO_LARGE` | Linha/cabeçalho grande demais, cabeçalhos em excesso ou trailers chunked acima do limite. |
 | 500 | `INTERNAL_ERROR` | Falha inesperada; nenhum detalhe interno/stack trace é exposto. |
 | 503 | `DATABASE_UNAVAILABLE` | SQL Server inacessível, timeout de comando ou operação de banco falhou. A mutação não é reportada como sucesso. |
-| 503 | `SERVICE_UNAVAILABLE` | Limite de conexões HTTP simultâneas (`TASK_HTTP_MAX_CONNECTIONS`) atingido; a conexão excedente recebe o JSON 503 e é fechada após drenagem limitada (até 50 ms pelo primeiro byte, 100 ms no total e 16 KB) para evitar RST. |
 
-Todos os erros usam `Content-Type: application/json; charset=utf-8`. Respostas
-JSON incluem `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` e
-`Connection: close`.
+Erros de transporte não previstos acima podem ser gerados pelo Indy sem o
+envelope JSON (por exemplo `400`, `411` ou encerramento de conexão em timeout
+de leitura). Não são emitidos pela aplicação os códigos `BAD_REQUEST`,
+`REQUEST_TIMEOUT`, `EXPECTATION_FAILED`, `HEADERS_TOO_LARGE` ou
+`SERVICE_UNAVAILABLE` do host customizado anterior.
+
+Respostas JSON da API usam `Content-Type: application/json; charset=utf-8` e
+incluem `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` e
+`Connection: close` (keep-alive desabilitado no provider). Erros gerados
+diretamente pelo Indy podem não usar JSON nem esses cabeçalhos.
 
 ## 4. Estatísticas — `GET /api/v1/statistics` (F04)
 

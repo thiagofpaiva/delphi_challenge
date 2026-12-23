@@ -209,7 +209,7 @@ begin
   else
     LKeyMode := 'required (X-API-Key)';
   Result := Format(
-    'Listen=%s:%d; HTTP read=%ds write=%ds maxConnections=%d; DB=%s/%s via "%s"; auth=%s; encrypt=%s; trustServerCertificate=%s; loginTimeout=%ds; commandTimeout=%ds; API key=%s',
+    'Listen=%s:%d; HTTP read=%ds writeConfigured=%ds (Horse/Indy read timeout applied; write setting validated only); maxConnections=%d; DB=%s/%s via "%s"; auth=%s; encrypt=%s; trustServerCertificate=%s; loginTimeout=%ds; commandTimeout=%ds; API key=%s',
     [FListenHost, FListenPort, FHttpReadTimeoutSeconds,
      FHttpWriteTimeoutSeconds, FHttpMaxConnections, FDbServer, FDbDatabase,
      FDbOdbcDriver, LAuthMode, BoolToStr(FDbEncrypt, True),

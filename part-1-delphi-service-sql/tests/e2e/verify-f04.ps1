@@ -88,6 +88,9 @@ function Send-Api {
       Body = $text
       ContentType = (Get-ResponseHeader $response 'Content-Type')
       Allow = (Get-ResponseHeader $response 'Allow')
+      CacheControl = (Get-ResponseHeader $response 'Cache-Control')
+      ContentTypeOptions = (Get-ResponseHeader $response 'X-Content-Type-Options')
+      Connection = (Get-ResponseHeader $response 'Connection')
     }
   } finally {
     $response.Dispose()
@@ -108,6 +111,9 @@ function Get-Stats {
   $r = Send-Api -BaseUrl $BaseUrl -Method 'GET' -Path '/api/v1/statistics' -ApiKey $ApiKey
   Assert-Equal 200 $r.Status 'GET /statistics status'
   Assert-True ($r.ContentType -like 'application/json*') 'GET /statistics JSON content type'
+  Assert-Equal 'no-store' $r.CacheControl 'GET /statistics Cache-Control'
+  Assert-Equal 'nosniff' $r.ContentTypeOptions 'GET /statistics X-Content-Type-Options'
+  Assert-Equal 'close' $r.Connection.ToLowerInvariant() 'GET /statistics Connection close'
   return [pscustomobject]@{
     Raw = $r.Body
     Json = ($r.Body | ConvertFrom-Json)

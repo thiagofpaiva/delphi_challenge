@@ -33,9 +33,11 @@ type
   public
     constructor Create(const AService: ITaskService; const AApiKey: string = '');
     /// <summary>
-    ///   Transport-level authorization check used by the HTTP adapter to
-    ///   reject unauthorized requests before reading their bodies. Handle()
-    ///   repeats the check as defense in depth.
+    ///   Transport-level authorization check used by the HTTP adapter's
+    ///   middleware. On the Horse/Indy host the provider buffers the request
+    ///   body before middleware executes, so this check runs after transport
+    ///   buffering and before routing/JSON parsing; Handle() repeats the check
+    ///   as defense in depth.
     /// </summary>
     function IsAuthorized(const ARequest: THttpRequest): Boolean;
     function Handle(const ARequest: THttpRequest): THttpResponse;

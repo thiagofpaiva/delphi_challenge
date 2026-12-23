@@ -55,6 +55,7 @@ begin
         WriteLog('INFO', 'Task service listening on http://' +
           LConfig.ListenHost + ':' + IntToStr(LConfig.ListenPort) + '/api/v1');
         WriteLog('INFO', LConfig.DescribeSafe);
+        WriteLog('WARN', 'TASK_HTTP_WRITE_TIMEOUT_SECONDS is validated in configuration but not applied by the Horse 3.3.17 Console/Indy provider; provider default send behavior is used.');
         if LConfig.ApiKey = '' then
           WriteLog('WARN', 'API key authentication is disabled; configure ' +
             'TASK_API_KEY and TLS termination outside local development.');

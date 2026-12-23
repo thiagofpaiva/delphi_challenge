@@ -27,7 +27,7 @@
         <SanitizedProjectName>TaskManager.Tests</SanitizedProjectName>
         <DCC_DcuOutput>..\build\$(Platform)\$(Config)\tests\dcu</DCC_DcuOutput>
         <DCC_ExeOutput>..\build\$(Platform)\$(Config)\tests\bin</DCC_ExeOutput>
-        <DCC_UnitSearchPath>..\src\Domain;..\src\Application;..\src\Infrastructure;..\src\Api;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\src\Domain;..\src\Application;..\src\Infrastructure;..\src\Api;..\vendor\horse\src;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <DCC_Namespace>System;Xml;Data;Soap;Web;$(DCC_Namespace)</DCC_Namespace>
         <Manifest_File>None</Manifest_File>
         <DCC_ImageBase>00400000</DCC_ImageBase>
@@ -59,10 +59,12 @@
         <DCCReference Include="TaskManager.Tests.Json.pas"/>
         <DCCReference Include="TaskManager.Tests.Service.pas"/>
         <DCCReference Include="TaskManager.Tests.Api.pas"/>
+        <DCCReference Include="TaskManager.Tests.HttpServer.pas"/>
         <DCCReference Include="..\src\Domain\TaskManager.Domain.Task.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Application.Ports.pas"/>
         <DCCReference Include="..\src\Application\TaskManager.Application.TaskService.pas"/>
         <DCCReference Include="..\src\Infrastructure\TaskManager.Infrastructure.Config.pas"/>
+        <DCCReference Include="..\src\Infrastructure\TaskManager.Infrastructure.HttpServer.pas"/>
         <DCCReference Include="..\src\Api\TaskManager.Api.Types.pas"/>
         <DCCReference Include="..\src\Api\TaskManager.Api.Json.pas"/>
         <DCCReference Include="..\src\Api\TaskManager.Api.Controller.pas"/>

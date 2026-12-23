@@ -1,7 +1,7 @@
 /// <summary>
 ///   SQL Server implementation of ITaskRepository using FireDAC's ODBC
 ///   driver. Every operation opens and closes its own connection, making the
-///   adapter safe to share between Indy worker threads. All values are sent
+///   adapter safe to share between Horse/Indy worker threads. All values are sent
 ///   as bound parameters.
 /// </summary>
 unit TaskManager.Infrastructure.SQLServerTaskRepository;

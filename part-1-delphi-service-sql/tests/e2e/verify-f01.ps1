@@ -447,7 +447,7 @@ try {
   Stop-ServiceProcess $auxProcess
   $auxProcess = $null
 
-  Write-Host '[9/12] Verifying optional API key enforcement and early auth rejection...'
+  Write-Host '[9/12] Verifying optional API key enforcement and buffered body precedence...'
   Clear-EnvConfig
   $auxProcess = Start-ServiceProcess -ListenPort $AuxPort -DatabaseName $Database `
     -ApiKey $testKey -Label 'apikey'
@@ -467,54 +467,45 @@ try {
   $r = Send-Api -BaseUrl $auxUrl -Method 'POST' -Path '/api/v1/tasks' `
     -Body '{"title":"Authorized task","priority":3}' -ApiKey $testKey
   Assert-Equal 201 $r.Status 'Authorized POST with API key'
-  # Sem chave, Content-Length enorme deve ser recusado antes de ler o corpo (401).
-  $hugeHeaders = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-    "Content-Type: application/json`r`nContent-Length: 50000000`r`n`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($hugeHeaders))
-  [void](Assert-RawError $raw 401 'UNAUTHORIZED')
+  # Horse/Indy buffers the request body before invoking Horse middleware. Auth
+  # still wins over body-size/JSON handling: without the key an oversized body
+  # returns 401; with the key the middleware returns 413.
+  $oversizeAuthBody = 'x' * 70000
+  $oversizeAuthHeaders = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
+    "Content-Type: application/json`r`nContent-Length: $($oversizeAuthBody.Length)`r`n`r`n" +
+    $oversizeAuthBody
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($oversizeAuthHeaders)) -ReadTimeoutMs 5000
+  [void](Assert-RawError $raw 401 'UNAUTHORIZED' 5000)
   Assert-True ($raw.Body -notlike "*$testKey*") 'Raw 401 must not expose the API key'
-  # Com chave, o mesmo Content-Length enorme retorna 413 sem aguardar/ler o corpo.
-  $hugeHeadersWithKey = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-    "Content-Type: application/json`r`nContent-Length: 50000000`r`n" +
-    "X-API-Key: $testKey`r`n`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($hugeHeadersWithKey))
-  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE')
+  $oversizeAuthHeadersWithKey = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
+    "Content-Type: application/json`r`nContent-Length: $($oversizeAuthBody.Length)`r`n" +
+    "X-API-Key: $testKey`r`n`r`n" + $oversizeAuthBody
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($oversizeAuthHeadersWithKey)) -ReadTimeoutMs 5000
+  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE' 5000)
   Stop-ServiceProcess $auxProcess
   $auxProcess = $null
 
-  Write-Host '[10/12] Verifying HTTP body limits, chunked decoding and read timeout...'
+  Write-Host '[10/12] Verifying Horse/Indy body limits, chunked handling, timeouts and %3F...'
   Clear-EnvConfig
   $auxProcess = Start-ServiceProcess -ListenPort $AuxPort -DatabaseName $Database `
     -HttpReadTimeoutSeconds '1' -Label 'transport'
 
-  # 10.1 Content-Length acima do limite: 413 imediato sem corpo e sem alocação.
+  # 10.1 Content-Length acima do limite com corpo real: Horse/Indy lê o corpo
+  # antes do middleware; o limite da API retorna 413 sem processar a rota.
+  $oversizeBody = 'x' * 70000
   $req = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-    "Content-Type: application/json`r`nContent-Length: 50000000`r`n`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req))
-  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE' 3000)
+    "Content-Type: application/json`r`nContent-Length: $($oversizeBody.Length)`r`n`r`n" +
+    $oversizeBody
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req)) -ReadTimeoutMs 5000
+  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE' 5000)
 
-  # 10.2 Chunked com um único chunk gigante: rejeitado antes de alocar/ler o chunk.
-  $req = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-    "Content-Type: application/json`r`nTransfer-Encoding: chunked`r`n`r`n" +
-    "2FAF080`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req))
-  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE' 3000)
+  # 10.2 Chunked com corpo real acima de 65.536 bytes: Indy decodifica os chunks
+  # e o middleware de tamanho retorna 413 (sem garantia de rejeição antecipada).
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes (
+    New-ChunkedPostBytes -TargetPort $AuxPort -Body ('x' * 70000)) -ReadTimeoutMs 5000
+  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE' 5000)
 
-  # 10.3 Chunked cumulativo: 2 chunks de 32768 (65536) + chunk de 1 -> 413 antes do 3o chunk.
-  $chunkData = 'x' * 32768
-  $cumulative = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-    "Content-Type: application/json`r`nTransfer-Encoding: chunked`r`n`r`n" +
-    "8000`r`n$chunkData`r`n8000`r`n$chunkData`r`n1`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($cumulative))
-  [void](Assert-RawError $raw 413 'PAYLOAD_TOO_LARGE' 4000)
-
-  # 10.4 Content-Length duplicado: rejeitado com 400 antes de ler o corpo.
-  $req = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-    "Content-Type: application/json`r`nContent-Length: 10`r`nContent-Length: 10`r`n`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req))
-  [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-
-  # 10.5 Chunked válido dentro do limite continua funcionando (201).
+  # 10.3 Chunked válido dentro do limite continua funcionando (201).
   $jsonBody = '{"title":"Chunked task","priority":3}'
   $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($jsonBody)
   $half = [int]($jsonBytes.Length / 2)
@@ -540,7 +531,7 @@ try {
   Assert-Equal 'Chunked task' $chunkedTask.title 'valid chunked request title'
   Assert-Equal 'PENDING' $chunkedTask.status 'valid chunked request status field'
 
-  # 10.5b Trailer chunked bem formado (campo desconhecido válido) continua aceito.
+  # 10.4 Trailer chunked desconhecido é aceito (Indy entrega apenas o corpo).
   $raw = Send-RawBytes -TargetPort $AuxPort -Bytes (
     New-ChunkedPostBytes -TargetPort $AuxPort `
       -Body '{"title":"Chunked trailer task","priority":4}' `
@@ -548,94 +539,54 @@ try {
   Assert-Equal 201 $raw.Status 'valid chunked request with trailer status'
   Assert-Equal 'Chunked trailer task' (($raw.Body | ConvertFrom-Json).title) 'valid trailer task title'
 
-  # 10.5c D1: trailer chunked sem dois-pontos -> 400 e tarefa não persistida.
-  $countBefore = Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;'
+  # 10.5 Limitações documentadas do provedor Indy: trailers malformado e
+  # proibido são ignorados pelo Indy e não rejeitados pela aplicação; com corpo
+  # válido a requisição é aceita e persistida normalmente (201).
   $raw = Send-RawBytes -TargetPort $AuxPort -Bytes (
     New-ChunkedPostBytes -TargetPort $AuxPort `
-      -Body '{"title":"Malformed trailer must not persist","priority":1}' `
-      -TrailerLines 'BadTrailerWithoutColon')
-  [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-  $countAfter = Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;'
-  Assert-Equal $countBefore $countAfter 'malformed trailer must not persist a task'
-
-  # 10.5d Trailer proibido (framing) -> 400 e tarefa não persistida.
+      -Body '{"title":"Malformed trailer accepted","priority":1}' `
+      -TrailerLines 'BadTrailerWithoutColon') -ReadTimeoutMs 3000
+  Assert-Equal 201 $raw.Status 'malformed trailer must be ignored by Indy and valid request accepted'
+  Assert-Equal 'Malformed trailer accepted' (($raw.Body | ConvertFrom-Json).title) 'malformed trailer body title preserved'
   $raw = Send-RawBytes -TargetPort $AuxPort -Bytes (
     New-ChunkedPostBytes -TargetPort $AuxPort `
-      -Body '{"title":"Forbidden trailer must not persist","priority":1}' `
-      -TrailerLines 'Content-Length: 1')
-  [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-  Assert-Equal $countBefore (Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;') 'forbidden trailer must not persist a task'
+      -Body '{"title":"Forbidden trailer accepted","priority":2}' `
+      -TrailerLines 'Content-Length: 1') -ReadTimeoutMs 3000
+  Assert-Equal 201 $raw.Status 'forbidden trailer must be ignored by Indy and valid request accepted'
+  Assert-Equal 'Forbidden trailer accepted' (($raw.Body | ConvertFrom-Json).title) 'forbidden trailer body title preserved'
 
-  # 10.5e D2: espaço antes dos dois-pontos no cabeçalho (Content-Length : N) -> 400 e não persiste.
+  $countBefore = [int](Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;')
+
+  # 10.5a Content-Length com espaço antes dos dois-pontos é rejeitado pelo
+  # Indy no nível do provedor com 411 (sem corpo JSON) e não persiste tarefa.
   $spaceHeaderBody = '{"title":"Header whitespace must not persist","priority":1}'
   $spaceHeaderLen = [System.Text.Encoding]::UTF8.GetByteCount($spaceHeaderBody)
   $req = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
     "Content-Type: application/json`r`nContent-Length : $spaceHeaderLen`r`n`r`n" +
     $spaceHeaderBody
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req))
-  [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-  Assert-Equal $countBefore (Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;') 'header whitespace before colon must not persist a task'
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req)) -ReadTimeoutMs 3000
+  Assert-Equal 411 $raw.Status 'Content-Length with space before colon must be rejected by Indy (411)'
+  Assert-Equal $countBefore ([int](Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;')) 'header whitespace before colon must not persist a task'
 
-  # 10.5f Valores de cabeçalho com CTL (VT/FF/CR) devem ser recusados antes
-  # de qualquer trim de OWS, sem persistir tarefa. VT=11, FF=12, CR=13.
-  foreach ($ctlSpec in @(
-      @{ Code = 11; Name = 'VT' },
-      @{ Code = 12; Name = 'FF' },
-      @{ Code = 13; Name = 'CR' })) {
-    $ctl = [char]$ctlSpec.Code
-    $ctlName = $ctlSpec.Name
+  # 10.5b Content-Length duplicado (mesmo valor) e CTL em valor de cabeçalho
+  # não recebem a checagem estrita do antigo host; o Indy encaminha a requests
+  # e a validação de negócio rejeita o corpo inválido sem persistir.
+  $invalidBody = '{"title":"","priority":1}'
+  $invalidLen = [System.Text.Encoding]::UTF8.GetByteCount($invalidBody)
+  $req = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
+    "Content-Type: application/json`r`nContent-Length: $invalidLen`r`nContent-Length: $invalidLen`r`n`r`n" +
+    $invalidBody
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req)) -ReadTimeoutMs 3000
+  [void](Assert-RawError $raw 400 'VALIDATION_ERROR' 3000)
+  Assert-Equal $countBefore ([int](Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;')) 'duplicate Content-Length must not persist a task'
+  $vt = [char]11
+  $req = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
+    "Content-Type: application/json`r`nContent-Length: $vt$invalidLen`r`n`r`n" + $invalidBody
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($req)) -ReadTimeoutMs 3000
+  [void](Assert-RawError $raw 400 'VALIDATION_ERROR' 3000)
+  Assert-Equal $countBefore ([int](Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;')) 'CTL header value must not persist a task'
 
-    $ctlClBody = '{"title":"CL CTL must not persist","priority":1}'
-    $ctlClLen = [System.Text.Encoding]::UTF8.GetByteCount($ctlClBody)
-    $ctlClText = [string]$ctlClLen
-    foreach ($placement in @('leading', 'trailing', 'interior')) {
-      if ($placement -eq 'leading') {
-        $ctlValue = "$ctl$ctlClText"
-      } elseif ($placement -eq 'trailing') {
-        $ctlValue = "$ctlClText$ctl"
-      } else {
-        $ctlValue = $ctlClText.Substring(0, 1) + [string]$ctl + $ctlClText.Substring(1)
-      }
-      $ctlReq = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-        "Content-Type: application/json`r`nContent-Length: $ctlValue`r`n`r`n$ctlClBody"
-      $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($ctlReq))
-      [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-      Assert-Equal $countBefore (Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;') "Content-Length with $ctlName ($placement) must not persist a task"
-    }
-
-    $ctlTeBody = '{"title":"TE CTL must not persist","priority":1}'
-    $ctlTeLen = [System.Text.Encoding]::UTF8.GetByteCount($ctlTeBody)
-    $ctlChunked = ("{0:x}`r`n" -f $ctlTeLen) + $ctlTeBody + "`r`n0`r`n`r`n"
-    foreach ($placement in @('leading', 'trailing')) {
-      if ($placement -eq 'leading') {
-        $ctlTeValue = "$ctl" + 'chunked'
-      } else {
-        $ctlTeValue = 'chunked' + "$ctl"
-      }
-      $ctlReq = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
-        "Content-Type: application/json`r`nTransfer-Encoding: $ctlTeValue`r`n`r`n$ctlChunked"
-      $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($ctlReq))
-      [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-      Assert-Equal $countBefore (Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;') "Transfer-Encoding with $ctlName ($placement) must not persist a task"
-    }
-
-    $ctlTrailerBody = '{"title":"Trailer CTL must not persist","priority":1}'
-    foreach ($placement in @('leading', 'trailing')) {
-      if ($placement -eq 'leading') {
-        $ctlTrailerValue = "$ctl" + 'abc123'
-      } else {
-        $ctlTrailerValue = 'abc123' + "$ctl"
-      }
-      $raw = Send-RawBytes -TargetPort $AuxPort -Bytes (
-        New-ChunkedPostBytes -TargetPort $AuxPort `
-          -Body $ctlTrailerBody `
-          -TrailerLines "X-Checksum: $ctlTrailerValue")
-      [void](Assert-RawError $raw 400 'BAD_REQUEST' 3000)
-      Assert-Equal $countBefore (Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;') "trailer with $ctlName ($placement) must not persist a task"
-    }
-  }
-
-  # 10.5g OWS válido (SP/HTAB) ao redor de valores continua aceito.
+  # 10.5c OWS válido (SP/HTAB) ao redor de valores continua aceito.
   $owsBody = '{"title":"OWS header accepted","priority":2}'
   $owsLen = [System.Text.Encoding]::UTF8.GetByteCount($owsBody)
   $owsReq = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
@@ -649,24 +600,22 @@ try {
     "Content-Type: application/json`r`nTransfer-Encoding:`t chunked `t`r`n`r`n$owsTeChunked"
   $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($owsTeReq))
   Assert-Equal 201 $raw.Status 'SP/HTAB OWS around Transfer-Encoding must be accepted'
-  Assert-Equal ([int]$countBefore + 2) (Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;') 'only OWS-valid requests persisted tasks'
+  Assert-Equal ($countBefore + 2) ([int](Invoke-Sql 'SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Tasks;')) 'only OWS-valid requests persisted tasks'
 
-  # 10.6 Slowloris: headers parciais expiram pelo deadline de leitura (408).
-  $partialHeaders = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($partialHeaders))
-  [void](Assert-RawError $raw 408 'REQUEST_TIMEOUT' 3500)
-
-  # 10.7 Corpo parcial (Content-Length 50, apenas 8 bytes enviados) também expira (408).
+  # 10.6 Timeout de leitura do socket (TASK_HTTP_READ_TIMEOUT_SECONDS=1):
+  # corpo parcial faz o provedor encerrar a conexão sem resposta HTTP; não há
+  # mais a garantia de JSON 408 do host customizado anterior.
   $partialBody = "POST /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n" +
     "Content-Type: application/json`r`nContent-Length: 50`r`n`r`n{`"title`":"
-  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($partialBody))
-  [void](Assert-RawError $raw 408 'REQUEST_TIMEOUT' 3500)
+  $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes($partialBody)) -ReadTimeoutMs 3500
+  Assert-Equal 0 $raw.Status 'partial body read timeout closes the connection without an HTTP response'
 
-  # 10.8 O serviço permanece saudável após as tentativas abusivas.
+  # 10.7 O serviço permanece saudável após as tentativas abusivas.
   $r = Send-Api -BaseUrl $auxUrl -Method 'GET' -Path '/api/v1/tasks'
   Assert-Equal 200 $r.Status 'Service healthy after transport abuse'
+  Assert-Equal ($countBefore + 2) @(($r.Body | ConvertFrom-Json)).Count 'Transport abuse must not persist extra tasks'
 
-  # 10.9 Normalização %3F: '?' percent-encoded não vira separador de query.
+  # 10.8 Normalização %3F: '?' percent-encoded não vira separador de query.
   $raw = Send-RawBytes -TargetPort $AuxPort -Bytes ([System.Text.Encoding]::ASCII.GetBytes(
     "GET /api/v1/tasks%3Fignored=1 HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n`r`n"))
   [void](Assert-RawError $raw 404 'NOT_FOUND' 2000)
@@ -674,8 +623,7 @@ try {
     "GET /api/v1/tasks?ignored=1 HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n`r`n"))
   Assert-Equal 200 $raw.Status 'Literal query string still routes to task list'
 
-  # 10.10 Latencia: 20 GETs sequenciais nao podem exibir pausas intermitentes
-  # de ~500 ms (WaitForData deve rechecar dados ja movidos ao InputBuffer).
+  # 10.9 Latência: 20 GETs sequenciais não devem exibir pausas de ~500 ms.
   $maxLatencyMs = 0
   foreach ($latencyAttempt in 1..20) {
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -688,21 +636,15 @@ try {
   }
   Assert-True ($maxLatencyMs -lt 450) "Sequential HTTP latency must avoid ~500ms stalls (max=${maxLatencyMs}ms)"
 
-  # 10.11 Rejeicoes malformadas nao podem reexecutar o contexto fechado nem
-  # gerar WARN/ERROR falsos de timeout de envio/resposta.
+  # 10.10 Rejeições de transporte não devem gerar logs ERROR no serviço.
   $transportLog = ''
   if (Test-Path $auxProcess.OutLog) {
     $transportLog = Get-Content $auxProcess.OutLog -Raw -ErrorAction SilentlyContinue
   }
-  Assert-True ($transportLog -notmatch 'Could not apply HTTP send timeout') 'Rejected requests must not log send-timeout socket errors'
-  Assert-True ($transportLog -notmatch 'HTTP send timeout mismatch') 'Rejected requests must not log send-timeout mismatch'
-  Assert-True ($transportLog -notmatch 'Failed to send HTTP response') 'Rejected requests must not log failed response writes'
-  Assert-True ($transportLog -notmatch 'HTTP transport error|HTTP connection failure') 'Rejected requests must not log unexpected transport errors'
-  Assert-True ($transportLog -notmatch '\[ERROR\]') 'Rejected malformed requests must not produce ERROR logs'
+  Assert-True ($transportLog -notmatch '\[ERROR\]') 'Transport-level rejections must not produce ERROR logs'
 
   Stop-ServiceProcess $auxProcess
   $auxProcess = $null
-
   Write-Host '[11/12] Verifying JSON nesting guard for POST/PATCH and malformed inputs...'
   Clear-EnvConfig
   $auxProcess = Start-ServiceProcess -ListenPort $AuxPort -DatabaseName $Database `
@@ -748,11 +690,10 @@ try {
   Stop-ServiceProcess $auxProcess
   $auxProcess = $null
 
-  Write-Host '[12/12] Verifying max connections saturation and send timeout...'
+  Write-Host '[12/12] Verifying provider connection ceiling and large response...'
   Clear-EnvConfig
   $auxProcess = Start-ServiceProcess -ListenPort $AuxPort -DatabaseName $Database `
-    -HttpReadTimeoutSeconds '10' -HttpWriteTimeoutSeconds '1' `
-    -HttpMaxConnections '2' -Label 'limit'
+    -HttpReadTimeoutSeconds '10' -HttpMaxConnections '2' -Label 'limit'
   $hold1 = New-Object System.Net.Sockets.TcpClient
   $hold2 = New-Object System.Net.Sockets.TcpClient
   try {
@@ -761,17 +702,11 @@ try {
     Start-Sleep -Milliseconds 300
     $excessRequest = [System.Text.Encoding]::ASCII.GetBytes(
       "GET /api/v1/tasks HTTP/1.1`r`nHost: 127.0.0.1:$AuxPort`r`n`r`n")
-    # Repeticao da saturacao: todas as conexoes excedentes recebem 503 JSON
-    # completo (sem reset/EOF por fechamento com bytes nao drenados).
-    foreach ($excessAttempt in 1..12) {
-      $raw = Send-RawBytes -TargetPort $AuxPort -Bytes $excessRequest
-      [void](Assert-RawError $raw 503 'SERVICE_UNAVAILABLE' 3000)
-    }
-    # Cliente que envia o GET alguns ms apos conectar ainda recebe o 503.
-    foreach ($writeDelayMs in 5, 10) {
-      $raw = Send-RawBytes -TargetPort $AuxPort -Bytes $excessRequest `
-        -DelayBeforeWriteMs $writeDelayMs
-      [void](Assert-RawError $raw 503 'SERVICE_UNAVAILABLE' 3000)
+    # Horse/Indy aplica o teto de conexões fechando as conexões excedentes sem
+    # resposta HTTP (não há mais o JSON 503 SERVICE_UNAVAILABLE do host antigo).
+    foreach ($excessAttempt in 1..4) {
+      $raw = Send-RawBytes -TargetPort $AuxPort -Bytes $excessRequest -ReadTimeoutMs 2000
+      Assert-Equal 0 $raw.Status 'excess connection must be closed by provider without HTTP response'
     }
   } finally {
     $hold1.Close()
@@ -790,12 +725,13 @@ try {
   Stop-ServiceProcess $auxProcess
   $auxProcess = $null
 
-  # Send timeout is applied via SO_SNDTIMEO. The socket readback diagnostic
-  # must report no mismatch/failure, and large responses must still work.
+  # TASK_HTTP_WRITE_TIMEOUT_SECONDS continua aceito/validado na configuração,
+  # mas o provider Console/Indy do Horse 3.3.17 não expõe aplicação desse
+  # timeout de envio. Validamos que respostas grandes continuam funcionando.
   Clear-EnvConfig
   $auxProcess = Start-ServiceProcess -ListenPort $AuxPort -DatabaseName $Database `
     -HttpReadTimeoutSeconds '4' -HttpWriteTimeoutSeconds '1' `
-    -HttpMaxConnections '4' -Label 'sendtimeout'
+    -HttpMaxConnections '4' -Label 'large-response'
   Invoke-Sql @"
 SET NOCOUNT ON;
 ;WITH N AS (
@@ -816,13 +752,11 @@ FROM N;
   if (Test-Path $auxProcess.OutLog) {
     $logText = Get-Content $auxProcess.OutLog -Raw -ErrorAction SilentlyContinue
   }
-  Assert-True ($logText -notmatch 'HTTP send timeout mismatch') 'Configured HTTP send timeout must be applied to sockets'
-  Assert-True ($logText -notmatch 'Could not apply HTTP send timeout') 'HTTP send timeout option must be set successfully'
+  Assert-True ($logText -notmatch '\[ERROR\]') 'Large response must not produce ERROR logs'
   Stop-ServiceProcess $auxProcess
   $auxProcess = $null
-
   Write-Host 'ALL E2E CHECKS PASSED'
-  Write-Host 'Covered: AC-F01-001..004 plus D1/D2, CTL rejection, JSON depth guard, %3F normalization, latency, connection limit repeated graceful saturation and send timeout.'
+  Write-Host 'Covered: AC-F01-001..004 plus Horse/Indy transport contract, JSON depth guard, %3F normalization, latency, provider connection ceiling and large response.'
 } finally {
   Stop-ServiceProcess $mainProcess
   Stop-ServiceProcess $auxProcess

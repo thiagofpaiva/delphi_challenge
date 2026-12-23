@@ -36,6 +36,7 @@ execução, testes e checklist de avaliação (`AC-F05-002`, `IAC-J04-001`).
 │   └── teste_delphi.pdf               # Brief original
 ├── part-1-delphi-service-sql/
 │   ├── src/                           # TaskManager.Service.dpr/.dproj e unidades
+│   ├── vendor/horse/                  # Horse 3.3.17 vendorizado (MIT) + VERSION/LICENSE
 │   ├── tests/                         # DUnitX, integração SQL e e2e/verify-f01.ps1, verify-f04.ps1
 │   ├── sql/
 │   │   ├── 000_create_database.sql
@@ -60,7 +61,7 @@ Saídas de compilação ficam em `build/` dentro de cada parte (ignoradas pelo
 | Requisito | Observação |
 | --- | --- |
 | Windows | Ambiente de desenvolvimento/execução das duas partes. |
-| Delphi / RAD Studio | Neste ambiente: compilador **Embarcadero Delphi 31.0** (instalação RAD Studio/BDS 18.0), com VCL, Indy, FireDAC e DUnitX. O `.groupproj` segue o formato de grupo do BDS 18.0 (`Default.Personality.12`). |
+| Delphi / RAD Studio | Neste ambiente: compilador **Embarcadero Delphi 31.0** (instalação RAD Studio/BDS 18.0), com VCL, Indy, FireDAC e DUnitX. O `.groupproj` segue o formato de grupo do BDS 18.0 (`Default.Personality.12`). O backend usa **Horse 3.3.17** vendorizado em `part-1-delphi-service-sql\vendor\horse` (sem instalação Boss/internet no build). |
 | MSBuild / `dcc32` | Para build por linha de comando; o MSBuild usado neste ambiente está em `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe` e o Delphi em `C:\Program Files (x86)\Embarcadero\Studio\18.0`. |
 | SQL Server | Instância acessível (SQL Server 2022 neste ambiente). Autenticação integrada do Windows é o padrão; login SQL é opcional. |
 | ODBC Driver 17 for SQL Server | `ODBC Driver 17 for SQL Server` — 32 bits para executáveis Win32 e 64 bits para Win64. |
@@ -166,11 +167,13 @@ F04.
 | `DELETE` | `/api/v1/tasks/{id}` | `204` | Remove fisicamente a tarefa; `404` se não existir. |
 | `GET` | `/api/v1/statistics` | `200` | `totalTasks`, `averagePendingPriority` (número ou `null`), `recentlyCompletedLast7Days`. |
 
-Códigos de erro documentados incluem `400 INVALID_JSON`/`VALIDATION_ERROR`/`BAD_REQUEST`,
+Códigos de erro JSON documentados da API incluem `400 INVALID_JSON`/`VALIDATION_ERROR`,
 `401 UNAUTHORIZED`, `404 NOT_FOUND`, `405 METHOD_NOT_ALLOWED`,
-`413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, `408 REQUEST_TIMEOUT`,
-`503 DATABASE_UNAVAILABLE`/`SERVICE_UNAVAILABLE` e `500 INTERNAL_ERROR`.
-Detalhes completos em [`API_CONTRACT.md`](part-1-delphi-service-sql/docs/API_CONTRACT.md).
+`413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`,
+`500 INTERNAL_ERROR` e `503 DATABASE_UNAVAILABLE`. O transporte Horse/Indy pode
+gerar erros próprios sem envelope JSON (por exemplo `400`/`411` ou fechamento
+de conexão); o comportamento real e as limitações do provider estão em
+[`API_CONTRACT.md`](part-1-delphi-service-sql/docs/API_CONTRACT.md).
 
 ## 5. Configuração segura (sem segredos)
 
@@ -186,9 +189,9 @@ Referência completa: [`part-1-delphi-service-sql/docs/SECURITY_AND_CONFIGURATIO
 | --- | --- | --- | --- |
 | `TASK_LISTEN_HOST` | `127.0.0.1` | Não | Endereço de escuta; loopback por padrão. |
 | `TASK_LISTEN_PORT` | `8080` | Não | Porta HTTP (`1`–`65535`). |
-| `TASK_HTTP_READ_TIMEOUT_SECONDS` | `10` | Não | Prazo para receber a requisição (`1`–`120`). |
-| `TASK_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | Não | Timeout de envio de resposta (`1`–`120`). |
-| `TASK_HTTP_MAX_CONNECTIONS` | `64` | Não | Limite de conexões simultâneas (`1`–`1024`). |
+| `TASK_HTTP_READ_TIMEOUT_SECONDS` | `10` | Não | Timeout de leitura de socket do Horse/Indy (`1`–`120` s; pode encerrar a conexão sem JSON `408`). |
+| `TASK_HTTP_WRITE_TIMEOUT_SECONDS` | `10` | Não | Validado na configuração (`1`–`120` s); não aplicado pelo provider Horse 3.3.17 Console/Indy. |
+| `TASK_HTTP_MAX_CONNECTIONS` | `64` | Não | Limite de conexões do Horse/Indy (`1`–`1024`; excedente encerrado no provider sem JSON `503`). |
 | `TASK_DB_SERVER` | `localhost` | Não | Servidor/instância SQL Server; com autenticação integrada use `localhost` (não `127.0.0.1`, que falha no SSPI neste ambiente). |
 | `TASK_DB_DATABASE` | `delphi_challenge` | Não | Nome do banco de dados. |
 | `TASK_DB_USER` | vazio | Não | Usuário SQL; vazio = autenticação integrada do Windows. |

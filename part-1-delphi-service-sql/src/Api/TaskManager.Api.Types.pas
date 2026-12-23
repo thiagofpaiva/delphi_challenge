@@ -1,7 +1,7 @@
 /// <summary>
-///   Transport-neutral HTTP request/response types used between the Indy
-///   adapter and the API controller. Keeping them independent from Indy makes
-///   the API contract testable without opening network sockets.
+///   Transport-neutral HTTP request/response types used between the Horse
+///   adapter and the API controller. Keeping them independent from Horse/Indy
+///   makes the API contract testable without opening network sockets.
 /// </summary>
 unit TaskManager.Api.Types;
 
