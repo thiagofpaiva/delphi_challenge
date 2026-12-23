@@ -26,6 +26,8 @@ type
     NewStatus: TClientTaskStatus;
   end;
 
+  TTaskListRefreshNotify = procedure of object;
+
   TTaskListPresenter = class
   private
     FView: TTaskListView;
@@ -37,6 +39,7 @@ type
     FOperationSeed: Integer;
     FLastTasks: TTaskItems;
     FFailedAction: TTaskActionRequest;
+    FOnRefreshStarted: TTaskListRefreshNotify;
     procedure StartRefresh(const ANotice, AFailureTitle,
       AFailureStatus: string);
     procedure ApplyRefreshFailure(const ANotice, AFailureTitle,
@@ -62,6 +65,13 @@ type
     function CanAddTask: Boolean;
     function CanOpenStatistics: Boolean;
     procedure Deactivate;
+    /// <summary>
+    ///   Optional notification fired when a fresh list request starts (initial
+    ///   load, manual refresh or post-mutation refresh) so the form can also
+    ///   request current statistics for the dashboard cards.
+    /// </summary>
+    property OnRefreshStarted: TTaskListRefreshNotify read FOnRefreshStarted
+      write FOnRefreshStarted;
     property IsBusy: Boolean read FBusy;
     property State: TTaskListState read FState;
   end;
@@ -274,6 +284,8 @@ begin
   FView.SetBusy(True);
   FView.ShowLoading;
   FView.SetStatus('Carregando tarefas...');
+  if Assigned(FOnRefreshStarted) then
+    FOnRefreshStarted();
 
   try
     FExecutor.Run(

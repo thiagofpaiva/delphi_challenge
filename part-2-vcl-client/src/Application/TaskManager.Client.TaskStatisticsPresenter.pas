@@ -88,7 +88,12 @@ end;
 
 procedure TTaskStatisticsPresenter.Retry;
 begin
-  LoadStatistics;
+  // A refresh (manual or after a mutation) must never be discarded just
+  // because an older statistics request is still in flight: start a new
+  // operation seed so the stale completion is ignored when it arrives.
+  if FView = nil then
+    Exit;
+  StartLoad;
 end;
 
 procedure TTaskStatisticsPresenter.Close;

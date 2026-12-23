@@ -42,6 +42,8 @@ type
     function PendingCount: Integer;
     procedure ExecuteNext;
     procedure ExecuteAll;
+    procedure ExecuteWorkAt(const AIndex: Integer);
+    procedure ExecuteCompletionAt(const AIndex: Integer);
   end;
 
   TFakeErrorKind = (fekNone, fekTransport, fekGeneric, fekValidation,
@@ -314,6 +316,24 @@ procedure TFakeAsyncExecutor.ExecuteAll;
 begin
   while Length(FOperations) > 0 do
     ExecuteNext;
+end;
+
+procedure TFakeAsyncExecutor.ExecuteWorkAt(const AIndex: Integer);
+begin
+  if (AIndex < 0) or (AIndex >= Length(FOperations)) then
+    raise Exception.Create('No queued async operation at index.');
+  FOperations[AIndex].Work();
+end;
+
+procedure TFakeAsyncExecutor.ExecuteCompletionAt(const AIndex: Integer);
+var
+  LOperation: TQueuedOperation;
+begin
+  if (AIndex < 0) or (AIndex >= Length(FOperations)) then
+    raise Exception.Create('No queued async operation at index.');
+  LOperation := FOperations[AIndex];
+  Delete(FOperations, AIndex, 1);
+  LOperation.Completion();
 end;
 
 { TFakeTaskApi }

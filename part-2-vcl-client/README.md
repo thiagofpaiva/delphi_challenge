@@ -69,6 +69,48 @@ Escopo entregue:
 - Nenhuma persistência local de tarefas/estatísticas: o cliente apenas consulta
   o serviço.
 
+**Redesign visual (referências `docs/dashboard.png` e `docs/nova_tarefa.png`)**
+- Dashboard em tema claro com acento roxo, cabeçalho de status de conexão,
+  cartões de estatísticas com dados reais da API (`GET /api/v1/statistics`),
+  tabela com cabeçalho próprio e status em pills, estados vazios/erro/carregando
+  e ações com hierarquia visual clara.
+- Os três cartões do dashboard reutilizam `TTaskStatisticsPresenter` e são
+  atualizados a cada carga/refresh/mutação da lista; exibem `—` enquanto
+  carregam ou em erro, banner recuperável com `Tentar novamente` se apenas as
+  estatísticas falharem e o texto explícito
+  `Indisponível (não há tarefas pendentes)` quando a média é `null`.
+- A view modal F04 (`Ver estatísticas`) e o formulário de nova tarefa foram
+  reestilizados na mesma linguagem visual; nenhum campo ou comportamento foi
+  adicionado além do escopo F02–F04.
+- Correções de revisão: pills desenhadas com `Canvas` VCL e texto com fundo
+  transparente (`SetBkMode`), sem caixas brancas no texto; `TFlatButton` com
+  papel/nome acessível MSAA/UIA, fallback `AccessibleName` → `Caption` →
+  `Hint`, ativação por `Espaço`/`Enter` e anel de foco adaptativo com contraste
+  ≥ 3:1; `TUiEdit` com nome acessível (`Título`/`Prioridade`); dicas e
+  subtítulo com contraste ≥ 4,5:1 sobre o fundo real; `TUiStatusBar` com papel
+  `ROLE_SYSTEM_STATUSBAR`, nome sincronizado com `SimpleText` e notificação de
+  mudança; `TUiText` expõe via MSAA/UIA os textos dinâmicos de estado, erro,
+  validação, valores e confirmação; botões icon-only `Fechar` com nome
+  acessível explícito; confirmação de exclusão temática
+  (`TTaskConfirmForm`), sem `MessageDlg` nativo, com literais acentuados em
+  UTF-8 com BOM.
+- Concorrência de estatísticas: `Retry` durante uma requisição em voo inicia
+  nova operação (operation seed) e descarta a conclusão antiga; o refresh da
+  lista nunca é descartado e não pinta cartões defasados após mutação.
+- DPI: métricas de layout, linhas da lista, pills, ícones e controles custom
+  escalam a partir de 96 DPI (`UiScalePx`/`UiScaleFor`/`UiGetDPI`), incluindo
+  tratamento de `WM_DPICHANGED`. A simulação in-process com `ScaleForPPI`
+  (120/144 DPI) é apenas um teste de escalonamento interno e **não** constitui
+  validação real de DPI; a validação em monitor Windows a 125%/150% permanece
+  não executada e documentada como limitação.
+- Apenas as referências visuais foram usadas: não foram incluídos campo de
+  descrição, status "Em andamento", busca/filtros nem prioridade limitada a
+  1..5; a prioridade continua inteira de `0` a `2147483647`.
+- Layout responsivo a partir de `900x700`, com cartões, tabela e mensagens de
+  erro se ajustando sem cortar o texto ou os botões de ação; o botão
+  `Tentar novamente` do banner tem largura para o texto completo e o layout
+  evita sobreposição com a mensagem em `1040x720` e `900x700`.
+
 O grupo compartilhado e o handoff da **F05** ficam na raiz do repositório:
 [`TaskManager.groupproj`](../TaskManager.groupproj) e
 [`README.md`](../README.md). A Parte 1 não foi editada por esta entrega.
@@ -94,9 +136,11 @@ part-2-vcl-client/
 │   │   ├── TaskManager.Client.TaskApiClient.pas
 │   │   └── TaskManager.Client.AsyncExecutor.pas
 │   ├── UI/
+│   │   ├── TaskManager.Client.Ui.Controls.pas
 │   │   ├── TaskManager.Client.MainForm.pas / .dfm
 │   │   ├── TaskManager.Client.TaskEntryForm.pas / .dfm
-│   │   └── TaskManager.Client.TaskStatisticsForm.pas / .dfm
+│   │   ├── TaskManager.Client.TaskStatisticsForm.pas / .dfm
+│   │   └── TaskManager.Client.ConfirmForm.pas / .dfm
 │   ├── TaskManager.Client.dpr
 │   └── TaskManager.Client.dproj
 ├── tests/
@@ -236,28 +280,48 @@ Configuração, política de TLS e manuseio de segredos:
   - `AsyncExecutor`: executa trabalho em thread anônima e sempre enfileira a
     conclusão na thread principal (`TThread.Queue`).
 - **UI**:
-  - `MainForm`: cabeçalho com URL segura e modo de chave, botões
-    `Atualizar (F5)` e `Nova tarefa (Ctrl+N)`, barra de ações F03/F04
+  - `Ui.Controls`: controles VCL próprios sem dependências externas
+    (`TRoundedPanel`, `TInputPanel`, `TIconBox`, `TFlatButton`, `TUiStatusBar`,
+    `TUiEdit`, `TUiText`, `TUiAccessibleBase`/acessíveis MSAA-UIA e helpers de
+    DPI) para cartões, campos, ícones vetoriais, botões arredondados com
+    hover/pressed/foco, ativação por teclado (`Espaço`/`Enter`), barra de
+    status temática acessível, campos e textos dinâmicos com nome acessível,
+    além da paleta do tema.
+  - `MainForm`: cabeçalho com status de conexão, URL segura e modo de chave;
+    três cartões de estatísticas reais (`Total de tarefas`, `Prioridade média`,
+    `Concluídas em 7 dias`) com estados de carregamento/erro+retry; botões
+    `Atualizar (F5)` e `Nova tarefa (Ctrl+N)`; barra de ações F03/F04
     (`Concluir tarefa`, `Reabrir tarefa`, `Excluir tarefa`,
-    `Ver estatísticas`), banner de feedback de ação com `Tentar novamente`/
-    `Atualizar lista`, `TListView` em modo relatório (ID, Título, Prioridade,
-    Status), painel de estado vazio/erro/carregando com ação contextual, barra
-    de status. Estado ocupado desabilita ações conflitantes.
-  - `TaskEntryForm`: modal com `Título`, `Prioridade`, dica de regras, status
-    inicial "Pendente (definido pelo serviço)", erros por campo e erro geral,
-    `Salvar`/`Cancelar` (Default/Cancel), indicador "Salvando...". Bloqueia
-    fechamento/cancelamento durante o salvamento e preserva os textos em erro.
+    `Ver estatísticas`); banner de feedback de ação com `Tentar novamente`/
+    `Atualizar lista`; `TListView` em modo relatório (ID, Título, Prioridade,
+    Status) com cabeçalho próprio, linhas desenhadas pelo formulário e pills de
+    status com texto transparente; painel de estado vazio/erro/carregando com
+    ação contextual; barra de status temática. O layout é recalculado em
+    `FormResize`/mudanças de estado/DPI e o estado ocupado desabilita ações
+    conflitantes.
+  - `TTaskListPresenter.OnRefreshStarted`: evento opcional disparado no início
+    de cada carga/refresh da lista para o formulário solicitar estatísticas
+    atuais ao mesmo tempo, sem alterar portas ou contratos da API;
+    `TTaskStatisticsPresenter.Retry` supersede uma requisição em voo via
+    operation seed.
+  - `TaskEntryForm`: modal sem borda com `Título`, `Prioridade` (`TUiEdit` com
+    nomes acessíveis), dicas de regras com contraste adequado, status inicial
+    "Pendente (definido pelo serviço)", erros por campo e erro geral,
+    `Salvar`/`Cancelar` e indicador "Salvando...". `Enter` salva, `Esc`/fechar
+    cancela, erros de campo somem ao editar; bloqueia fechamento/cancelamento
+    durante o salvamento e preserva os textos em erro.
   - `TaskStatisticsForm`: modal somente leitura com `Total de tarefas`,
     `Prioridade média das tarefas pendentes` (número ou
     `Indisponível (não há tarefas pendentes)`) e
     `Concluídas nos últimos 7 dias`, estados carregando/erro+retry, `Voltar`.
     Não altera a lista nem persiste dados locais.
+  - `ConfirmForm`: modal temático de confirmação de exclusão com botões
+    `Cancelar`/`Excluir tarefa`; `MainForm.ConfirmTaskDelete` usa o callback
+    opcional de confirmação (usado pelo smoke de UI) quando injetado e, no
+    fluxo real, abre `TTaskConfirmForm`.
   - Após `mrOk` da entrada, a lista principal é recarregada do serviço; se a
     criação foi confirmada mas a atualização da lista falhar, o estado de erro
     diferencia "tarefa criada" de falha de refresh.
-  - Exclusão usa `MessageDlg` de confirmação; `MainForm.Initialize` aceita um
-    callback opcional de confirmação (usado pelo smoke de UI) e o padrão é a
-    caixa modal.
 
 ### Grupo de projetos e handoff (F05)
 
@@ -273,7 +337,7 @@ Configuração, política de TLS e manuseio de segredos:
 
 Ambiente: Windows, Delphi 31.0 (RAD Studio/BDS 18.0), Win32, SQL Server local
 `localhost`, banco isolado `delphi_challenge_test`, serviço Parte 1 em porta
-dedicada `18083`.
+dedicada (`18083` nos testes automatizados e `18085` na validação visual).
 
 ### 4.1 Testes unitários/contrato (DUnitX, sem rede/banco)
 
@@ -296,10 +360,11 @@ preservada, falha de ação sem falso sucesso, retry mantendo identidade/ação 
 mudança de seleção, `404` com refresh, falha de refresh após ação confirmada,
 falha inesperada genérica, desativação durante ação), F04 (formatação de
 número/`null` indisponível, carregamento assíncrono, retry com dados atuais,
-duplicidade, fechamento durante carregamento, falha de executor/erro genérico)
-e executor assíncrono.
+duplicidade de `LoadStatistics`, retry durante requisição em voo supersedendo a
+operação antiga, fechamento durante carregamento, falha de executor/erro
+genérico) e executor assíncrono.
 
-Resultado verificado: **95 testes encontrados, 95 passaram, 0 falharam,
+Resultado verificado: **96 testes encontrados, 96 passaram, 0 falharam,
 0 erros, 0 vazamentos**.
 
 ### 4.2 Smoke de UI VCL em processo
@@ -310,7 +375,8 @@ Comando:
 .\build\Win32\Debug\ui-smoke\bin\TaskManager.Client.UiSmoke.exe
 ```
 
-Carrega as forms/DFM reais e verifica com duplos síncronos:
+Carrega as forms/DFM reais e verifica com duplos síncronos e executor
+enfileirado:
 
 - F02: estado vazio, listagem com ID/título/prioridade/status
   (`Pendente`/`Concluída`), estado de serviço indisponível + `Tentar novamente`,
@@ -321,20 +387,53 @@ Carrega as forms/DFM reais e verifica com duplos síncronos:
   sucesso falso, retry mantendo identidade/ação originais após mudança de
   seleção, `404` sem retry cego e com `Atualizar lista`, exclusão confirmada,
   exclusão cancelada sem chamar a API, layout do banner de feedback.
-- F04: botão `Ver estatísticas` habilitado/desabilitado conforme estado da
-  lista, abertura modal a partir da lista com busca de dados atuais e retorno
-  preservando a lista, exibição dos três valores, média numérica e média nula
-  como `Indisponível (não há tarefas pendentes)`, erro de serviço com
+- F04/dashboard: cartões do dashboard preenchidos com os valores reais da API a
+  cada carga/refresh; estado de carregamento com placeholders `—` e duas
+  requisições agendadas (lista + estatísticas); erro apenas nas estatísticas
+  mantém a lista visível e oferece `Tentar novamente`; média nula exibida como
+  `Indisponível (não há tarefas pendentes)`; botão `Ver estatísticas`
+  habilitado/desabilitado conforme estado da lista, abertura modal a partir da
+  lista com busca de dados atuais e retorno preservando a lista, exibição dos
+  três valores, média numérica e média nula, erro de serviço com
   `Tentar novamente` buscando dados atuais e `Voltar` disponível.
+- Acessibilidade/teclado: `TFlatButton` expõe nome/papel `ROLE_SYSTEM_PUSHBUTTON`
+  via MSAA/UIA, fallback `AccessibleName` → `Caption` → `Hint`, estado
+  focado/desabilitado, ação padrão e ativação por `Espaço`/`Enter`; anel de
+  foco com contraste ≥ 3:1 nas variantes; `TUiEdit` expõe nome `Título`/
+  `Prioridade`, papel de texto e valor; `TUiStatusBar` expõe papel
+  `ROLE_SYSTEM_STATUSBAR` e nome sincronizado com `SimpleText` com notificação
+  de mudança; `TUiText` expõe os textos dinâmicos reais de estado, erro,
+  validação, valores e confirmação; botões icon-only `Fechar` nas forms reais
+  têm nome acessível; dicas e subtítulo com contraste ≥ 4,5:1 sobre o fundo
+  real; todas as `TFlatButton` das forms reais são verificadas no smoke.
+- Concorrência: estatísticas antigas pendentes durante mutação/refresh são
+  descartadas e os cartões só recebem a resposta nova, sem perder o refresh.
+- Renderização da pill: bitmap real do `TListView` via `PaintTo` confirma pill
+  preenchida e ausência de pixels brancos dentro da área de texto concluída
+  nos estados normal e selecionado.
+- DPI/layout: simulação in-process com `ScaleForPPI` em 120 e 144 DPI verifica
+  cartões, colunas e controles (não é validação real de monitor); banner de
+  erro mantém `Tentar novamente` completo e sem sobreposição em `1040x720` e
+  `900x700`.
+- Diálogo de confirmação temático: retorno `mrYes`/`mrNo`, textos de
+  identidade da tarefa e literais acentuados preservados; labels acessíveis.
 
-Resultado verificado: **15 cenários passaram** (`UI smoke passed`).
+Resultado verificado: **24 cenários passaram** (`UI smoke passed`).
 
-Além disso, o executável real `TaskManager.Client.exe` foi iniciado contra o
-serviço real em porta isolada: janela `Tarefas` criada, processo responsivo e
-encerramento limpo com código `0`. A inspeção visual/interativa manual não foi
-executada porque o recurso Computer Use estava desligado no ambiente; o smoke
-em processo cobre o comportamento dos controles/DFM, mas não substitui uma
-revisão visual humana.
+Validação visual real do redesign (entrega inicial, anterior às correções de
+revisão): o executável real `TaskManager.Client.exe` foi iniciado contra o
+serviço real (`delphi_challenge_test`, porta isolada `18085`) e operado por
+automação Win32 sobre a janela real (cliques nos botões, preenchimento dos
+campos, abertura do modal de estatísticas e redimensionamento para `900x700`).
+Foram capturados e inspecionados screenshots de: dashboard com dados reais,
+formulário de nova tarefa (vazio, com erros de validação e preenchido),
+estatísticas, dashboard atualizado após criar tarefa pela UI, layout
+responsivo, média indisponível, estado vazio e estado de serviço indisponível
+(incluindo banner de estatísticas e mensagem completa em `900x700`). A criação
+da tarefa pela UI foi confirmada pela API e o banco de teste foi limpo ao
+final. Após as correções dos achados de revisão, os arquivos foram liberados
+para nova validação visual independente do Tester; as evidências acima são
+históricas da primeira entrega do redesign.
 
 ### 4.3 Integração real cliente → serviço → SQL Server (E2E)
 
@@ -374,16 +473,15 @@ F01 real + SQL Server):
   aprovadas** (`1` lista vazia + `1` estatísticas em banco vazio + `11`
   open-auth F02/F03/F04 + `5` após restart + `11` keyed-auth F02/F03/F04),
   persistência SQL confirmada, chave efêmera ausente do log do serviço e banco
-  de teste limpo ao final (0 tarefas).
+  de teste limpo ao final (0 tarefas). Reexecução após o redesign visual
+  (`-Port 18085`, banco `delphi_challenge_test`): **29/29 execuções aprovadas**,
+  banco limpo (0 tarefas) e nenhum processo de serviço/cliente remanescente.
 
-Observação: o E2E foi executado contra o executável atual da Parte 1
-(implementação F04 em paralelo) sem editar o backend; usa o contrato público
-documentado. **Nota de coordenação:** o backend F04 ainda estava em edição
-paralela durante essa execução, portanto o resultado real de estatísticas é
-**provisório** e deve ser revalidado em janela integrada quando backend e
-cliente estiverem liberados. Não executar testes destrutivos em
-`delphi_challenge_test` sem coordenação prévia da janela com o backend/tester.
-Se o transporte/backend mudar posteriormente, basta reexecutar o script.
+Observação: o E2E foi executado contra o executável atual da Parte 1 sem editar
+o backend; usa o contrato público documentado. **Nota de coordenação:** não
+executar testes destrutivos em `delphi_challenge_test` sem coordenação prévia da
+janela com o backend/tester; se o transporte/backend mudar posteriormente, basta
+reexecutar o script.
 
 ## 5. Rastreabilidade dos critérios e jornadas
 
@@ -393,8 +491,8 @@ Se o transporte/backend mudar posteriormente, basta reexecutar o script.
 | **AC-F02-002** — entrada válida cria tarefa `PENDING` com título e prioridade; entrada inválida identifica o problema e permite correção. | `TaskEntryForm` + `TTaskEntryPresenter` + `Validation` + `TaskApiClient.CreateTask`. | Unitários de validação/presenter, UI smoke, integração real e E2E com persistência SQL. |
 | **AC-F03-001** — tarefa listada muda para o estado pendente/concluído solicitado. | `MainForm` ações `Concluir tarefa`/`Reabrir tarefa` + `TTaskListPresenter.ChangeSelectedTaskStatus` + `TaskApiClient.ChangeTaskStatus` (`PATCH /tasks/{id}/status`, confere id/status retornados) + refresh. | Unitários de API/presenter (ciclo, id/status preservados, seleção restaurada), UI smoke (concluir/reabrir + status na lista), integração real e E2E (ciclo no mesmo id). |
 | **AC-F03-002** — remoção da tarefa listada deixa de exibi-la; falha é reportada e permite retry/refresh. | `Excluir tarefa`/`Delete` com confirmação + `TTaskListPresenter.DeleteSelectedTask` + `TaskApiClient.DeleteTask` (`DELETE /tasks/{id}`) + banner de erro/retry/refresh. | Unitários de API/presenter (204, confirmação/cancelamento, falha sem sucesso falso, retry com identidade preservada, `404` + refresh), UI smoke (exclusão confirmada/cancelada, falha/retry, `404`), integração real e E2E (exclusão + `404`). |
-| **AC-F04-001** — com tarefas persistidas de status/prioridades/tempos conhecidos, estatísticas retornam total, média das pendentes e contagem de concluídas nos últimos 7 dias. | `TaskStatisticsForm` + `TTaskStatisticsPresenter` + `TaskApiClient.GetStatistics` (`GET /statistics`) exibindo os valores prontos do serviço; nenhum cálculo local. | Testes unitários de API/presenter/display, UI smoke (abertura/valores/retorno), integração real F04 (banco vazio, criar/concluir/reabrir/concluir/excluir e comparação com listagem) e E2E. |
-| **AC-F04-002** — sem tarefas pendentes, média exibida explicitamente como indisponível; contagem sem tarefas qualificadas é zero. | `TaskApiClient` representa `averagePendingPriority: null` como ausência de média; `StatisticsDisplay` usa `Indisponível (não há tarefas pendentes)` e mantém zero para contagens. | Unitários de API/display/presenter (null vs zero real), UI smoke (texto indisponível e zeros), integração real F04 (concluir todas -> média indisponível; banco vazio -> total 0/recentes 0). |
+| **AC-F04-001** — com tarefas persistidas de status/prioridades/tempos conhecidos, estatísticas retornam total, média das pendentes e contagem de concluídas nos últimos 7 dias. | Cartões do dashboard e `TaskStatisticsForm` + `TTaskStatisticsPresenter` + `TaskApiClient.GetStatistics` (`GET /statistics`) exibindo os valores prontos do serviço; nenhum cálculo local. | Testes unitários de API/presenter/display, UI smoke (dashboard + abertura/valores/retorno), integração real F04 (banco vazio, criar/concluir/reabrir/concluir/excluir e comparação com listagem), E2E e screenshots reais. |
+| **AC-F04-002** — sem tarefas pendentes, média exibida explicitamente como indisponível; contagem sem tarefas qualificadas é zero. | `TaskApiClient` representa `averagePendingPriority: null` como ausência de média; `StatisticsDisplay` usa `Indisponível (não há tarefas pendentes)` e mantém zero para contagens. | Unitários de API/display/presenter (null vs zero real), UI smoke (dashboard + modal com texto indisponível e zeros), integração real F04 (concluir todas -> média indisponível; banco vazio -> total 0/recentes 0) e screenshots reais. |
 | **IAC-J02-001** — múltiplas tarefas listadas; alterar/remover uma afeta a identidade selecionada e a lista atualizada mostra o resultado. | Captura de `SelectedTaskId`, snapshot `FLastTasks`, retry com `FFailedAction`, seleção restaurada por id após refresh. | Unitários de presenter (inclui retry após mudar seleção), UI smoke (seleção/identidade/lista atualizada) e integração/E2E. |
 | **IAC-J02-003** — tarefa sumiu ou serviço falha: operador vê erro e pode retornar/atualizar ou tentar novamente; estatísticas com erro permitem retry/retorno. | Banner `ShowActionError` com `Tentar novamente`/`Atualizar lista`; `404` sem retry cego; view de estatísticas com estado de erro + `Tentar novamente` + `Voltar`. | Unitários (`404`, falha de transporte, retry/refresh, erro/retry de estatísticas), UI smoke (`404`/banner/refresh, erro/retry/voltar estatísticas), integração real (`404`, serviço ausente) e E2E. |
 | **J01/J03 (F02)** — criar/retornar à lista; abrir/atualizar após reinício; indisponível com retry; sem dados locais. | Fluxo modal + refresh do serviço; estado de erro + retry; sem persistência local. | Unitários de presenter/API, UI smoke, integração/E2E após restart e ausência de dados locais. |
@@ -409,12 +507,18 @@ Se o transporte/backend mudar posteriormente, basta reexecutar o script.
   proxy/certificado TLS configurado para um teste positivo/negativo real de
   certificado. Isso deve ser validado quando houver um endpoint HTTPS no
   ambiente/handoff.
-- **Inspeção visual/DPI:** não foi possível usar Computer Use (desligado) para
-  screenshot/interação manual; o smoke VCL em processo validou DFM, controles,
-  estados, seleção, confirmação (via callback injetado), view de estatísticas e
-  fluxos; o executável real abriu a janela `Tarefas` de forma responsiva. A
-  caixa modal nativa de confirmação de exclusão (`MessageDlg`) não foi
-  automatizada visualmente.
+- **Inspeção visual/DPI:** o recurso Computer Use permaneceu desligado; a
+  validação visual/interativa inicial foi feita por automação Win32 sobre o
+  executável real em 100% (`1040x720` e mínimo `900x700`). O escalonamento
+  interno é exercitado em processo pelo UI smoke com `ScaleForPPI` em 120 e
+  144 DPI (125%/150%), mas isso **não é validação real de DPI**: o executável
+  não tem manifest DPI (`Manifest_File=None`, awareness 0, system DPI 96 no
+  ambiente) e a validação real em monitores Windows com escala 125%/150%
+  permanece não executada e claramente pendente. A inspeção visual humana dos
+  novos estados (pills normal/selecionada, foco, confirmação temática) e a
+  validação UIA externa sobre o executável real permanecem para a janela
+  independente do Tester. A caixa modal nativa `MessageDlg` foi substituída
+  por `TTaskConfirmForm`.
 - **Win64:** build e testes foram executados em Win32 (plataforma alvo do
   projeto); Win64 não foi compilado/executado nesta etapa.
 - **Idioma:** interface em português (pt-BR); mensagens detalhadas de validação
@@ -430,6 +534,8 @@ Se o transporte/backend mudar posteriormente, basta reexecutar o script.
 
 - Backend (`part-1-delphi-service-sql`) não foi modificado por esta entrega.
 - Nenhum commit/push realizado.
-- Arquivos prontos para revisão e testes do Delphi Tester; usar banco dedicado
+- Correções dos achados 1–5 e dos apontamentos complementares do Tester
+  implementadas em `part-2-vcl-client`; arquivos liberados para nova validação
+  independente do Delphi Tester e nova revisão, usando banco dedicado
   (`delphi_challenge_test` ou o banco de testes acordado) e porta isolada para
   não conflitar com `delphi_challenge`/porta padrão.

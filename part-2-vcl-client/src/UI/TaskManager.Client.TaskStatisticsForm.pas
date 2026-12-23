@@ -1,9 +1,9 @@
 ﻿/// <summary>
-///   Modal statistics form (F04). Loads current aggregates from the service on
-///   open, presents total tasks, the pending-priority average (or an explicit
-///   unavailable message when the service returns null) and the number of
-///   tasks completed in the last seven days. Closing returns to the task list
-///   without changing or persisting task data locally.
+///   Modal statistics view (F04), restyled with the same card language as the
+///   dashboard. Loads fresh aggregates from the service on open/retry,
+///   presents total tasks, pending-priority average (number or explicit
+///   unavailable text) and recently completed count, with error/retry and
+///   return to the list. No local persistence or metric recomputation.
 /// </summary>
 unit TaskManager.Client.TaskStatisticsForm;
 
@@ -11,8 +11,10 @@ interface
 
 uses
   Winapi.Windows,
+  Winapi.Messages,
   System.SysUtils,
   System.Classes,
+  System.Math,
   System.UITypes,
   Vcl.Graphics,
   Vcl.Controls,
@@ -23,7 +25,8 @@ uses
   TaskManager.Client.Ports,
   TaskManager.Client.StatisticsDisplay,
   TaskManager.Client.Views,
-  TaskManager.Client.TaskStatisticsPresenter;
+  TaskManager.Client.TaskStatisticsPresenter,
+  TaskManager.Client.Ui.Controls;
 
 type
   TTaskStatisticsForm = class;
@@ -44,27 +47,39 @@ type
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblSubtitle: TLabel;
-    pnlDivider: TPanel;
-    pnlButtons: TPanel;
-    btnClose: TButton;
+    btnModalClose: TFlatButton;
     pnlBody: TPanel;
     pnlStats: TPanel;
+    cardTotalStats: TRoundedPanel;
+    iconTotalStats: TIconBox;
     lblTotalCaption: TLabel;
-    lblTotalValue: TLabel;
+    lblTotalValue: TUiText;
+    cardAverageStats: TRoundedPanel;
+    iconAverageStats: TIconBox;
     lblAverageCaption: TLabel;
-    lblAverageValue: TLabel;
+    lblAverageValue: TUiText;
+    cardRecentStats: TRoundedPanel;
+    iconRecentStats: TIconBox;
     lblRecentCaption: TLabel;
-    lblRecentValue: TLabel;
+    lblRecentValue: TUiText;
     lblFootnote: TLabel;
     pnlState: TPanel;
     pnlStateBox: TPanel;
-    lblStateTitle: TLabel;
-    lblStateMessage: TLabel;
-    btnStateAction: TButton;
+    iconStateStats: TIconBox;
+    lblStateTitle: TUiText;
+    lblStateMessage: TUiText;
+    btnStateAction: TFlatButton;
+    pnlButtons: TPanel;
+    pnlDivider: TPanel;
+    btnClose: TFlatButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
+    procedure FormKeyDown(Sender: TObject; var Key: Word;
+      Shift: TShiftState);
+    procedure FormPaint(Sender: TObject);
     procedure btnCloseClick(Sender: TObject);
+    procedure btnModalCloseClick(Sender: TObject);
     procedure btnStateActionClick(Sender: TObject);
   private
     FPresenter: TTaskStatisticsPresenter;
@@ -163,10 +178,40 @@ begin
     FInitialized := True;
     if FPresenter <> nil then
       FPresenter.LoadStatistics;
+    if btnClose.CanFocus then
+      btnClose.SetFocus;
   end;
 end;
 
+procedure TTaskStatisticsForm.FormKeyDown(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+begin
+  if Key = VK_ESCAPE then
+  begin
+    if FPresenter <> nil then
+      FPresenter.Close;
+    Key := 0;
+  end;
+end;
+
+procedure TTaskStatisticsForm.FormPaint(Sender: TObject);
+begin
+  Canvas.Pen.Style := psSolid;
+  Canvas.Pen.Color := UI_COLOR_CARD_BORDER;
+  Canvas.Pen.Width := Max(1, UiScaleFor(Self, 1));
+  Canvas.Brush.Style := bsClear;
+  Canvas.Rectangle(0, 0, ClientWidth, ClientHeight);
+end;
+
 procedure TTaskStatisticsForm.btnCloseClick(Sender: TObject);
+begin
+  if FPresenter <> nil then
+    FPresenter.Close
+  else
+    ModalResult := mrCancel;
+end;
+
+procedure TTaskStatisticsForm.btnModalCloseClick(Sender: TObject);
 begin
   if FPresenter <> nil then
     FPresenter.Close
@@ -186,6 +231,9 @@ begin
   pnlState.Visible := True;
   lblStateTitle.Caption := 'Carregando estatísticas...';
   lblStateMessage.Caption := 'Aguarde a resposta do serviço.';
+  iconStateStats.IconKind := ikTotal;
+  iconStateStats.IconColor := UI_COLOR_PRIMARY;
+  iconStateStats.BoxColor := UI_COLOR_PRIMARY_SOFT;
   btnStateAction.Visible := False;
   btnStateAction.Enabled := False;
 end;
@@ -197,6 +245,10 @@ begin
   pnlStats.Visible := True;
   lblTotalValue.Caption := ADisplay.TotalTasksText;
   lblAverageValue.Caption := ADisplay.AveragePendingPriorityText;
+  if Pos('Indisponível', ADisplay.AveragePendingPriorityText) > 0 then
+    lblAverageValue.Font.Size := 12
+  else
+    lblAverageValue.Font.Size := 20;
   lblRecentValue.Caption := ADisplay.RecentlyCompletedLast7DaysText;
   btnStateAction.Visible := False;
 end;
@@ -208,6 +260,9 @@ begin
   lblStateTitle.Caption := 'Não foi possível carregar as estatísticas';
   lblStateMessage.Caption := 'Não foi possível obter as estatísticas. ' +
     AMessage;
+  iconStateStats.IconKind := ikError;
+  iconStateStats.IconColor := UI_COLOR_RED;
+  iconStateStats.BoxColor := UI_COLOR_RED_BG;
   btnStateAction.Caption := 'Tentar novamente';
   btnStateAction.Visible := True;
   btnStateAction.Enabled := not FBusy;
@@ -220,8 +275,8 @@ begin
     Screen.Cursor := crHourGlass
   else
     Screen.Cursor := crDefault;
-  // Closing a read-only view is always allowed, even while loading.
   btnClose.Enabled := True;
+  btnModalClose.Enabled := True;
   btnStateAction.Enabled := (not ABusy) and btnStateAction.Visible;
 end;
 

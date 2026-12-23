@@ -40,6 +40,8 @@ type
     [Test]
     procedure DuplicateLoadIsIgnoredWhileBusy;
     [Test]
+    procedure RetryWhileBusySupersedesPendingRequest;
+    [Test]
     procedure CloseAndDeactivateIgnoreLateCompletion;
     [Test]
     procedure ExecutorFailureRestoresErrorState;
@@ -169,12 +171,48 @@ begin
   FApi.StatisticsResult := MakeStatistics(1, True, 1, 0);
   FPresenter.LoadStatistics;
   FPresenter.LoadStatistics;
-  FPresenter.Retry;
   Assert.AreEqual(1, FExecutor.PendingCount);
   Assert.AreEqual(1, FView.ShowLoadingCount);
   Assert.AreEqual(0, FApi.GetStatisticsCallCount);
   FExecutor.ExecuteNext;
   Assert.AreEqual(1, FApi.GetStatisticsCallCount);
+end;
+
+procedure TTaskStatisticsPresenterTests.RetryWhileBusySupersedesPendingRequest;
+begin
+  // Simulates a list mutation/refresh that starts while an older statistics
+  // request is still in flight. The old completion must be discarded and the
+  // fresh request must be the one that updates the cards.
+  FApi.StatisticsResult := MakeStatistics(99, True, 77, 55);
+  FPresenter.LoadStatistics;
+  Assert.AreEqual(1, FExecutor.PendingCount);
+  Assert.AreEqual(1, FView.ShowLoadingCount);
+
+  // Let the old work read the stale response before the mutation happens.
+  FExecutor.ExecuteWorkAt(0);
+
+  FApi.StatisticsResult := MakeStatistics(4, True, 3.25, 2);
+  FPresenter.Retry;
+  Assert.AreEqual(2, FExecutor.PendingCount,
+    'Retry while busy must schedule a fresh statistics request.');
+  Assert.AreEqual(2, FView.ShowLoadingCount);
+  Assert.IsTrue(FPresenter.IsBusy);
+
+  // The stale completion arrives first and must be ignored.
+  FExecutor.ExecuteCompletionAt(0);
+  Assert.AreEqual(0, FView.ShowStatisticsCount,
+    'Superseded response must not paint stale cards.');
+  Assert.IsTrue(FPresenter.IsBusy,
+    'Stale completion must not clear the busy state of the fresh request.');
+
+  FExecutor.ExecuteNext;
+  Assert.AreEqual(2, FApi.GetStatisticsCallCount);
+  Assert.AreEqual(1, FView.ShowStatisticsCount);
+  Assert.AreEqual('4', FView.LastDisplay.TotalTasksText);
+  Assert.AreEqual('3,25', FView.LastDisplay.AveragePendingPriorityText);
+  Assert.AreEqual('2', FView.LastDisplay.RecentlyCompletedLast7DaysText);
+  Assert.IsFalse(FPresenter.IsBusy);
+  Assert.IsFalse(FView.LastBusy);
 end;
 
 procedure TTaskStatisticsPresenterTests.CloseAndDeactivateIgnoreLateCompletion;

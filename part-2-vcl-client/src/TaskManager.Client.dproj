@@ -66,6 +66,7 @@
         <DCCReference Include="Infrastructure\TaskManager.Client.HttpTransport.pas"/>
         <DCCReference Include="Infrastructure\TaskManager.Client.TaskApiClient.pas"/>
         <DCCReference Include="Infrastructure\TaskManager.Client.AsyncExecutor.pas"/>
+        <DCCReference Include="UI\TaskManager.Client.Ui.Controls.pas"/>
         <DCCReference Include="UI\TaskManager.Client.MainForm.pas">
             <Form>TaskListForm</Form>
         </DCCReference>
@@ -74,6 +75,9 @@
         </DCCReference>
         <DCCReference Include="UI\TaskManager.Client.TaskStatisticsForm.pas">
             <Form>StatisticsForm</Form>
+        </DCCReference>
+        <DCCReference Include="UI\TaskManager.Client.ConfirmForm.pas">
+            <Form>ConfirmForm</Form>
         </DCCReference>
         <BuildConfiguration Include="Debug">
             <Key>Cfg_2</Key>

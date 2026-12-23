@@ -1,202 +1,280 @@
 object StatisticsForm: TTaskStatisticsForm
   Left = 0
   Top = 0
-  BorderStyle = bsDialog
+  BorderStyle = bsNone
   Caption = 'Estat'#237'sticas'
-  ClientHeight = 500
-  ClientWidth = 620
-  Color = clBtnFace
+  ClientHeight = 540
+  ClientWidth = 680
+  Color = clWhite
   Font.Charset = DEFAULT_CHARSET
-  Font.Color = clWindowText
+  Font.Color = 3350551
   Font.Height = -12
   Font.Name = 'Segoe UI'
   Font.Style = []
+  KeyPreview = True
   Position = poMainFormCenter
   OnCreate = FormCreate
   OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnPaint = FormPaint
   OnShow = FormShow
   object pnlHeader: TPanel
     Left = 0
     Top = 0
-    Width = 620
-    Height = 88
+    Width = 680
+    Height = 104
     Align = alTop
     BevelOuter = bvNone
-    Color = clWindow
+    Color = clWhite
     ParentBackground = False
     TabOrder = 0
     object lblTitle: TLabel
-      Left = 24
-      Top = 12
-      Width = 190
+      Transparent = True
+      Left = 32
+      Top = 22
+      Width = 220
       Height = 31
       Caption = 'Estat'#237'sticas'
       Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
+      Font.Color = 3350551
       Font.Height = -24
       Font.Name = 'Segoe UI'
       Font.Style = [fsBold]
       ParentFont = False
     end
     object lblSubtitle: TLabel
-      Left = 26
-      Top = 48
+      Transparent = True
+      Left = 33
+      Top = 60
       Width = 420
       Height = 17
       Caption = 'Dados atuais retornados pelo servi'#231'o.'
       Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -13
+      Font.Color = 9139300
+      Font.Height = -12
       Font.Name = 'Segoe UI'
       Font.Style = []
       ParentFont = False
     end
-  end
-  object pnlDivider: TPanel
-    Left = 0
-    Top = 88
-    Width = 620
-    Height = 1
-    Align = alTop
-    BevelOuter = bvNone
-    Color = clBtnShadow
-    ParentBackground = False
-    TabOrder = 1
-  end
-  object pnlButtons: TPanel
-    Left = 0
-    Top = 436
-    Width = 620
-    Height = 64
-    Align = alBottom
-    BevelOuter = bvNone
-    Color = clWindow
-    ParentBackground = False
-    TabOrder = 2
-    object btnClose: TButton
-      Left = 496
-      Top = 16
-      Width = 100
+    object btnModalClose: TFlatButton
+      Left = 622
+      Top = 20
+      Width = 34
       Height = 34
       Anchors = [akTop, akRight]
-      Cancel = True
-      Caption = 'Voltar'
-      TabOrder = 0
-      OnClick = btnCloseClick
+      Caption = ''
+      AccessibleName = 'Fechar'
+      ButtonStyle = fbsGhost
+      ButtonIcon = ikClose
+      Color = clWhite
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = 3350551
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
+      Hint = 'Fechar (Esc)'
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 1
+      OnClick = btnModalCloseClick
     end
   end
   object pnlBody: TPanel
     Left = 0
-    Top = 89
-    Width = 620
-    Height = 347
+    Top = 104
+    Width = 680
+    Height = 354
     Align = alClient
     BevelOuter = bvNone
-    Color = clWindow
+    Color = clWhite
     ParentBackground = False
-    TabOrder = 3
+    TabOrder = 1
     object pnlStats: TPanel
       Left = 0
       Top = 0
-      Width = 620
-      Height = 347
+      Width = 680
+      Height = 354
       Align = alClient
       BevelOuter = bvNone
-      Color = clWindow
+      Color = clWhite
       ParentBackground = False
       TabOrder = 0
       Visible = False
-      object lblTotalCaption: TLabel
+      object cardTotalStats: TRoundedPanel
         Left = 32
         Top = 24
-        Width = 300
-        Height = 17
-        Caption = 'Total de tarefas'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clGrayText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
+        Width = 196
+        Height = 170
+        BevelOuter = bvNone
+        Color = clWhite
+        CardColor = clWhite
+        CardBorderColor = 15788258
+        CornerRadius = 12
+        TabOrder = 0
+        object iconTotalStats: TIconBox
+          Left = 16
+          Top = 16
+          Width = 26
+          Height = 24
+          Color = clWhite
+          IconKind = ikTotal
+          IconColor = 15025743
+          CornerRadius = 4
+        end
+        object lblTotalCaption: TLabel
+          Transparent = True
+          Left = 16
+          Top = 52
+          Width = 164
+          Height = 32
+          AutoSize = False
+          Caption = 'Total de tarefas'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 9139300
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          WordWrap = True
+        end
+        object lblTotalValue: TUiText
+          Transparent = False
+          Color = clWhite
+          Left = 16
+          Top = 88
+          Width = 164
+          Height = 42
+          AutoSize = False
+          Caption = '0'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 3350551
+          Font.Height = -27
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          ParentFont = False
+        end
       end
-      object lblTotalValue: TLabel
-        Left = 32
-        Top = 46
-        Width = 540
-        Height = 40
-        Caption = '0'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -28
-        Font.Name = 'Segoe UI'
-        Font.Style = [fsBold]
-        ParentFont = False
+      object cardAverageStats: TRoundedPanel
+        Left = 242
+        Top = 24
+        Width = 196
+        Height = 170
+        BevelOuter = bvNone
+        Color = clWhite
+        CardColor = clWhite
+        CardBorderColor = 15788258
+        CornerRadius = 12
+        TabOrder = 1
+        object iconAverageStats: TIconBox
+          Left = 16
+          Top = 16
+          Width = 26
+          Height = 24
+          Color = clWhite
+          IconKind = ikAverage
+          IconColor = 423897
+          CornerRadius = 4
+        end
+        object lblAverageCaption: TLabel
+          Transparent = True
+          Left = 16
+          Top = 48
+          Width = 164
+          Height = 32
+          AutoSize = False
+          Caption = 'Prioridade m'#233'dia das pendentes'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 9139300
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          WordWrap = True
+        end
+        object lblAverageValue: TUiText
+          Transparent = False
+          Color = clWhite
+          Left = 16
+          Top = 88
+          Width = 164
+          Height = 64
+          AutoSize = False
+          Caption = '0'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 3350551
+          Font.Height = -27
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          ParentFont = False
+        end
       end
-      object lblAverageCaption: TLabel
-        Left = 32
-        Top = 108
-        Width = 420
-        Height = 17
-        Caption = 'Prioridade m'#233'dia das tarefas pendentes'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clGrayText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-      end
-      object lblAverageValue: TLabel
-        Left = 32
-        Top = 130
-        Width = 552
-        Height = 42
-        AutoSize = False
-        Caption = 'Indispon'#237'vel (n'#227'o h'#225' tarefas pendentes)'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -20
-        Font.Name = 'Segoe UI'
-        Font.Style = [fsBold]
-        ParentFont = False
-        WordWrap = True
-      end
-      object lblRecentCaption: TLabel
-        Left = 32
-        Top = 194
-        Width = 420
-        Height = 17
-        Caption = 'Conclu'#237'das nos '#250'ltimos 7 dias'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clGrayText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-      end
-      object lblRecentValue: TLabel
-        Left = 32
-        Top = 216
-        Width = 540
-        Height = 40
-        Caption = '0'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -28
-        Font.Name = 'Segoe UI'
-        Font.Style = [fsBold]
-        ParentFont = False
+      object cardRecentStats: TRoundedPanel
+        Left = 452
+        Top = 24
+        Width = 196
+        Height = 170
+        BevelOuter = bvNone
+        Color = clWhite
+        CardColor = clWhite
+        CardBorderColor = 15788258
+        CornerRadius = 12
+        TabOrder = 2
+        object iconRecentStats: TIconBox
+          Left = 16
+          Top = 16
+          Width = 26
+          Height = 24
+          Color = clWhite
+          IconKind = ikRecent
+          IconColor = 4891414
+          CornerRadius = 4
+        end
+        object lblRecentCaption: TLabel
+          Transparent = True
+          Left = 16
+          Top = 52
+          Width = 164
+          Height = 32
+          AutoSize = False
+          Caption = 'Conclu'#237'das em 7 dias'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 9139300
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          WordWrap = True
+        end
+        object lblRecentValue: TUiText
+          Transparent = False
+          Color = clWhite
+          Left = 16
+          Top = 88
+          Width = 164
+          Height = 42
+          AutoSize = False
+          Caption = '0'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 3350551
+          Font.Height = -27
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          ParentFont = False
+        end
       end
       object lblFootnote: TLabel
+        Transparent = True
         Left = 32
-        Top = 286
-        Width = 552
-        Height = 32
+        Top = 218
+        Width = 616
+        Height = 36
         AutoSize = False
         Caption = 
           'Valores calculados pelo servi'#231'o com os dados persistidos no mom' +
           'ento da consulta.'
         Font.Charset = DEFAULT_CHARSET
-        Font.Color = clGrayText
+        Font.Color = 9139300
         Font.Height = -11
         Font.Name = 'Segoe UI'
         Font.Style = []
@@ -207,65 +285,127 @@ object StatisticsForm: TTaskStatisticsForm
     object pnlState: TPanel
       Left = 0
       Top = 0
-      Width = 620
-      Height = 347
+      Width = 680
+      Height = 354
       Align = alClient
       BevelOuter = bvNone
-      Color = clWindow
+      Color = clWhite
       ParentBackground = False
       TabOrder = 1
       object pnlStateBox: TPanel
-        Left = 50
-        Top = 92
+        Left = 80
+        Top = 60
         Width = 520
-        Height = 150
+        Height = 234
         BevelOuter = bvNone
-        Color = clWindow
+        Color = clWhite
         ParentBackground = False
         TabOrder = 0
-        object lblStateTitle: TLabel
-          Left = 0
+        object iconStateStats: TIconBox
+          Left = 228
           Top = 0
+          Width = 64
+          Height = 64
+          Color = clWhite
+          IconKind = ikTotal
+          IconColor = 15025743
+          BoxColor = 16773870
+          CornerRadius = 16
+        end
+        object lblStateTitle: TUiText
+          Transparent = False
+          Color = clWhite
+          Left = 0
+          Top = 78
           Width = 520
           Height = 28
           Alignment = taCenter
           AutoSize = False
           Caption = 'Carregando estat'#237'sticas...'
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWindowText
+          Font.Color = 3350551
           Font.Height = -17
           Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
           ParentFont = False
-          WordWrap = True
         end
-        object lblStateMessage: TLabel
-          Left = 0
-          Top = 38
-          Width = 520
-          Height = 56
+        object lblStateMessage: TUiText
+          Transparent = False
+          Color = clWhite
+          Left = 20
+          Top = 110
+          Width = 480
+          Height = 68
           Alignment = taCenter
           AutoSize = False
           Caption = 'Aguarde a resposta do servi'#231'o.'
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clGrayText
+          Font.Color = 9139300
           Font.Height = -12
           Font.Name = 'Segoe UI'
           Font.Style = []
           ParentFont = False
-          WordWrap = True
         end
-        object btnStateAction: TButton
+        object btnStateAction: TFlatButton
           Left = 170
-          Top = 108
+          Top = 190
           Width = 180
-          Height = 34
+          Height = 36
           Caption = 'Tentar novamente'
+          ButtonStyle = fbsPrimary
+          ButtonIcon = ikRefresh
+          Color = clWhite
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWhite
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
           TabOrder = 0
           Visible = False
           OnClick = btnStateActionClick
         end
       end
+    end
+  end
+  object pnlButtons: TPanel
+    Left = 0
+    Top = 458
+    Width = 680
+    Height = 82
+    Align = alBottom
+    BevelOuter = bvNone
+    Color = clWhite
+    ParentBackground = False
+    TabOrder = 2
+    object pnlDivider: TPanel
+      Left = 0
+      Top = 0
+      Width = 680
+      Height = 1
+      Align = alTop
+      BevelOuter = bvNone
+      Color = 15788258
+      ParentBackground = False
+      TabOrder = 0
+    end
+    object btnClose: TFlatButton
+      Left = 538
+      Top = 22
+      Width = 110
+      Height = 38
+      Anchors = [akTop, akRight]
+      Caption = 'Voltar'
+      ButtonStyle = fbsSecondary
+      Color = clWhite
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = 3350551
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
+      TabOrder = 1
+      OnClick = btnCloseClick
     end
   end
 end
