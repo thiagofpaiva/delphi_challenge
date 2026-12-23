@@ -21,7 +21,6 @@ type
     Priority: Int64;
   end;
 
-function JsonEscape(const AValue: string): string;
 function JsonQuote(const AValue: string): string;
 function FormatUtcDateTime(const AValue: TDateTime): string;
 function TaskToJson(const ATask: TTask): string;
@@ -53,41 +52,16 @@ begin
   AIssues[LCount].Message := AMessage;
 end;
 
-function JsonEscape(const AValue: string): string;
-var
-  I: Integer;
-  LCh: Char;
-  LBuilder: TStringBuilder;
-begin
-  LBuilder := TStringBuilder.Create(Length(AValue));
-  try
-    for I := 1 to Length(AValue) do
-    begin
-      LCh := AValue[I];
-      case LCh of
-        '"': LBuilder.Append('\"');
-        '\': LBuilder.Append('\\');
-        #8: LBuilder.Append('\b');
-        #9: LBuilder.Append('\t');
-        #10: LBuilder.Append('\n');
-        #12: LBuilder.Append('\f');
-        #13: LBuilder.Append('\r');
-      else
-        if Ord(LCh) < 32 then
-          LBuilder.Append('\u').Append(IntToHex(Ord(LCh), 4))
-        else
-          LBuilder.Append(LCh);
-      end;
-    end;
-    Result := LBuilder.ToString;
-  finally
-    LBuilder.Free;
-  end;
-end;
-
 function JsonQuote(const AValue: string): string;
+var
+  LValue: TJSONString;
 begin
-  Result := '"' + JsonEscape(AValue) + '"';
+  LValue := TJSONString.Create(AValue);
+  try
+    Result := LValue.ToJSON;
+  finally
+    LValue.Free;
+  end;
 end;
 
 function FormatUtcDateTime(const AValue: TDateTime): string;
@@ -97,88 +71,114 @@ begin
   Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"."zzz"Z"', AValue);
 end;
 
+// The caller owns the returned object; adding it to a JSON array transfers ownership.
+function CreateTaskJsonObject(const ATask: TTask): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  try
+    Result.AddPair('id', TJSONNumber.Create(ATask.Id));
+    Result.AddPair('title', TJSONString.Create(ATask.Title));
+    Result.AddPair('priority', TJSONNumber.Create(ATask.Priority));
+    Result.AddPair('status', TJSONString.Create(TaskStatusToString(ATask.Status)));
+    if ATask.HasCompletedAt then
+      Result.AddPair('completedAt', TJSONString.Create(FormatUtcDateTime(ATask.CompletedAtUtc)))
+    else
+      Result.AddPair('completedAt', TJSONNull.Create);
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 function TaskToJson(const ATask: TTask): string;
 var
-  LCompletedAt: string;
+  LObject: TJSONObject;
 begin
-  if ATask.HasCompletedAt then
-    LCompletedAt := JsonQuote(FormatUtcDateTime(ATask.CompletedAtUtc))
-  else
-    LCompletedAt := 'null';
-
-  Result :=
-    '{"id":' + IntToStr(ATask.Id) +
-    ',"title":' + JsonQuote(ATask.Title) +
-    ',"priority":' + IntToStr(ATask.Priority) +
-    ',"status":' + JsonQuote(TaskStatusToString(ATask.Status)) +
-    ',"completedAt":' + LCompletedAt + '}';
+  LObject := CreateTaskJsonObject(ATask);
+  try
+    Result := LObject.ToJSON;
+  finally
+    LObject.Free;
+  end;
 end;
 
 function TasksToJson(const ATasks: TArray<TTask>): string;
 var
   I: Integer;
-  LBuilder: TStringBuilder;
+  LArray: TJSONArray;
 begin
-  LBuilder := TStringBuilder.Create;
+  LArray := TJSONArray.Create;
   try
-    LBuilder.Append('[');
     for I := 0 to High(ATasks) do
-    begin
-      if I > 0 then
-        LBuilder.Append(',');
-      LBuilder.Append(TaskToJson(ATasks[I]));
-    end;
-    LBuilder.Append(']');
-    Result := LBuilder.ToString;
+      LArray.AddElement(CreateTaskJsonObject(ATasks[I]));
+    Result := LArray.ToJSON;
   finally
-    LBuilder.Free;
+    LArray.Free;
   end;
 end;
 
 function StatisticsToJson(const AStatistics: TTaskStatistics): string;
 var
-  LAverage: string;
-  LFormat: TFormatSettings;
+  LObject: TJSONObject;
 begin
-  if AStatistics.HasAveragePendingPriority then
-  begin
-    LFormat := TFormatSettings.Invariant;
-    LAverage := FloatToStr(AStatistics.AveragePendingPriority, LFormat);
-  end
-  else
-    LAverage := 'null';
-
-  Result :=
-    '{"totalTasks":' + IntToStr(AStatistics.TotalTasks) +
-    ',"averagePendingPriority":' + LAverage +
-    ',"recentlyCompletedLast7Days":' +
-    IntToStr(AStatistics.RecentlyCompletedLast7Days) + '}';
+  LObject := TJSONObject.Create;
+  try
+    LObject.AddPair('totalTasks', TJSONNumber.Create(AStatistics.TotalTasks));
+    if AStatistics.HasAveragePendingPriority then
+      LObject.AddPair('averagePendingPriority',
+        TJSONNumber.Create(AStatistics.AveragePendingPriority))
+    else
+      LObject.AddPair('averagePendingPriority', TJSONNull.Create);
+    LObject.AddPair('recentlyCompletedLast7Days',
+      TJSONNumber.Create(AStatistics.RecentlyCompletedLast7Days));
+    Result := LObject.ToJSON;
+  finally
+    LObject.Free;
+  end;
 end;
 
 function ErrorResponseJson(const ACode, AMessage: string): string;
+var
+  LRoot, LError: TJSONObject;
 begin
-  Result := '{"error":{"code":' + JsonQuote(ACode) +
-    ',"message":' + JsonQuote(AMessage) + '}}';
+  LRoot := TJSONObject.Create;
+  try
+    LError := TJSONObject.Create;
+    LRoot.AddPair('error', LError); // LRoot owns LError.
+    LError.AddPair('code', TJSONString.Create(ACode));
+    LError.AddPair('message', TJSONString.Create(AMessage));
+    Result := LRoot.ToJSON;
+  finally
+    LRoot.Free;
+  end;
 end;
 
 function ErrorResponseJsonWithDetails(const ACode, AMessage: string;
   const ADetails: TValidationIssues): string;
 var
   I: Integer;
-  LDetails: string;
+  LRoot, LError, LDetail: TJSONObject;
+  LDetails: TJSONArray;
 begin
-  LDetails := '';
-  for I := 0 to High(ADetails) do
-  begin
-    if I > 0 then
-      LDetails := LDetails + ',';
-    LDetails := LDetails +
-      '{"field":' + JsonQuote(ADetails[I].FieldName) +
-      ',"message":' + JsonQuote(ADetails[I].Message) + '}';
+  LRoot := TJSONObject.Create;
+  try
+    LError := TJSONObject.Create;
+    LRoot.AddPair('error', LError); // LRoot owns LError and its children.
+    LError.AddPair('code', TJSONString.Create(ACode));
+    LError.AddPair('message', TJSONString.Create(AMessage));
+    LDetails := TJSONArray.Create;
+    LError.AddPair('details', LDetails);
+    for I := 0 to High(ADetails) do
+    begin
+      LDetail := TJSONObject.Create;
+      LDetails.AddElement(LDetail);
+      LDetail.AddPair('field', TJSONString.Create(ADetails[I].FieldName));
+      LDetail.AddPair('message', TJSONString.Create(ADetails[I].Message));
+    end;
+    Result := LRoot.ToJSON;
+  finally
+    LRoot.Free;
   end;
-  Result := '{"error":{"code":' + JsonQuote(ACode) +
-    ',"message":' + JsonQuote(AMessage) +
-    ',"details":[' + LDetails + ']}}';
 end;
 
 function IsValidIntegerLiteral(const AValue: string): Boolean;

@@ -5,14 +5,15 @@ program TaskManager.Service;
 uses
   System.SysUtils,
   Winapi.Windows,
-  TaskManager.Domain.Task,
-  TaskManager.Application.Ports,
-  TaskManager.Application.TaskService,
-  TaskManager.Infrastructure.Config,
-  TaskManager.Infrastructure.SQLServerTaskRepository,
-  TaskManager.Infrastructure.HttpServer,
-  TaskManager.Api.Controller,
-  TaskManager.Api.Types;
+  TaskManager.Domain.Task in 'Domain\TaskManager.Domain.Task.pas',
+  TaskManager.Application.Ports in 'Application\TaskManager.Application.Ports.pas',
+  TaskManager.Application.TaskService in 'Application\TaskManager.Application.TaskService.pas',
+  TaskManager.Infrastructure.Config in 'Infrastructure\TaskManager.Infrastructure.Config.pas',
+  TaskManager.Infrastructure.SQLServerTaskRepository in 'Infrastructure\TaskManager.Infrastructure.SQLServerTaskRepository.pas',
+  TaskManager.Infrastructure.HttpServer in 'Infrastructure\TaskManager.Infrastructure.HttpServer.pas',
+  TaskManager.Api.Controller in 'Api\TaskManager.Api.Controller.pas',
+  TaskManager.Api.Types in 'Api\TaskManager.Api.Types.pas',
+  TaskManager.Api.Json in 'Api\TaskManager.Api.Json.pas';
 
 procedure WriteLog(const ALevel, AMessage: string);
 begin

@@ -66,7 +66,7 @@ part-1-delphi-service-sql/
 Arquitetura leve em camadas/hexagonal, sem dependências de terceiros além dos
 componentes nativos do Delphi (Indy e FireDAC) e do driver ODBC do SQL Server:
 
-- **Json** (`TaskManager.Api.Json`): serialização com `TStringBuilder` e parser
+- **Json** (`TaskManager.Api.Json`): serialização com `System.JSON` e parser
   estrito com limite de aninhamento 32 aplicado antes do `System.JSON`
   (varredura iterativa respeitando strings/escapes), rejeição de campos
   duplicados e erros padronizados.

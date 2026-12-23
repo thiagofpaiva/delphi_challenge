@@ -4,6 +4,7 @@ interface
 
 uses
   System.SysUtils,
+  System.JSON,
   DUnitX.TestFramework,
   TaskManager.Domain.Task,
   TaskManager.Api.Json;
@@ -24,9 +25,51 @@ type
     procedure MalformedInputsDoNotEscapeAsParserFailure;
     [Test]
     procedure StatisticsSerializationUsesNullAndInvariantDecimal;
+    [Test]
+    procedure ErrorSerializationPreservesEmptyAndSpecialStrings;
   end;
 
 implementation
+
+procedure TTaskJsonParsingTests.ErrorSerializationPreservesEmptyAndSpecialStrings;
+var
+  LIssues: TValidationIssues;
+  LValue: TJSONValue;
+  LError, LDetail: TJSONObject;
+  LDetails: TJSONArray;
+  LSpecial: string;
+begin
+  LSpecial := 'aspas " barra \ linha' + #10 + 'ação';
+  SetLength(LIssues, 1);
+  LIssues[0].FieldName := '';
+  LIssues[0].Message := LSpecial;
+  LValue := TJSONObject.ParseJSONValue(ErrorResponseJsonWithDetails('', '', LIssues));
+  try
+    Assert.IsTrue(LValue is TJSONObject);
+    LError := TJSONObject(TJSONObject(LValue).GetValue('error'));
+    Assert.IsNotNull(LError.GetValue('code'));
+    Assert.AreEqual('', LError.GetValue('code').Value);
+    Assert.IsNotNull(LError.GetValue('message'));
+    Assert.AreEqual('', LError.GetValue('message').Value);
+    LDetails := TJSONArray(LError.GetValue('details'));
+    Assert.AreEqual(1, LDetails.Count);
+    LDetail := TJSONObject(LDetails.Items[0]);
+    Assert.IsNotNull(LDetail.GetValue('field'));
+    Assert.AreEqual('', LDetail.GetValue('field').Value);
+    Assert.AreEqual(LSpecial, LDetail.GetValue('message').Value);
+  finally
+    LValue.Free;
+  end;
+  LValue := TJSONObject.ParseJSONValue(ErrorResponseJson('', LSpecial));
+  try
+    LError := TJSONObject(TJSONObject(LValue).GetValue('error'));
+    Assert.IsNotNull(LError.GetValue('code'));
+    Assert.AreEqual('', LError.GetValue('code').Value);
+    Assert.AreEqual(LSpecial, LError.GetValue('message').Value);
+  finally
+    LValue.Free;
+  end;
+end;
 
 function TTaskJsonParsingTests.HasBodyDepthIssue(
   const AIssues: TValidationIssues): Boolean;
